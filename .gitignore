@@ -31,7 +31,15 @@ yarn-error.*
 *.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
+
+# Firebase secrets & logs
+firebase-debug.log*
+firestore-debug.log*
+*-firebase-adminsdk-*.json
+*serviceAccount*.json
 
 # typescript
 *.tsbuildinfo

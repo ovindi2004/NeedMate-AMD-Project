@@ -1,0 +1,112 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isNonEmptyString(value) {
+      return value is string && value.size() > 0;
+    }
+
+    function isOwner() {
+      return isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    function isValidCreatePayload() {
+      return isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'OPEN'
+        && request.resource.data.keys().hasOnly([
+          'userId',
+          'userName',
+          'title',
+          'description',
+          'category',
+          'location',
+          'neededDate',
+          'status',
+          'createdAt'
+        ])
+        && isNonEmptyString(request.resource.data.userName)
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && isNonEmptyString(request.resource.data.category)
+        && isNonEmptyString(request.resource.data.location)
+        && isNonEmptyString(request.resource.data.neededDate)
+        && isNonEmptyString(request.resource.data.createdAt);
+    }
+
+    function isOwnerEditingOpenRequest() {
+      return isOwner()
+        && resource.data.status == 'OPEN'
+        && request.resource.data.status == 'OPEN'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'title',
+          'description',
+          'category',
+          'location',
+          'neededDate',
+          'updatedAt'
+        ])
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && isNonEmptyString(request.resource.data.category)
+        && isNonEmptyString(request.resource.data.location)
+        && isNonEmptyString(request.resource.data.neededDate)
+        && (!('updatedAt' in request.resource.data) || isNonEmptyString(request.resource.data.updatedAt));
+    }
+
+    function isHelperAcceptingOpenRequest() {
+      return isSignedIn()
+        && resource.data.status == 'OPEN'
+        && resource.data.userId != request.auth.uid
+        && request.resource.data.status == 'ACCEPTED'
+        && request.resource.data.acceptedBy == request.auth.uid
+        && isNonEmptyString(request.resource.data.acceptedByName)
+        && (!('acceptedAt' in request.resource.data) || isNonEmptyString(request.resource.data.acceptedAt))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'acceptedBy',
+          'acceptedByName',
+          'acceptedAt'
+        ]);
+    }
+
+    function isOwnerCompletingAcceptedRequest() {
+      return isOwner()
+        && resource.data.status == 'ACCEPTED'
+        && request.resource.data.status == 'COMPLETED'
+        && (!('completedAt' in request.resource.data) || isNonEmptyString(request.resource.data.completedAt))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'completedAt'
+        ]);
+    }
+
+    match /helpRequests/{requestId} {
+      // Any signed-in user can read requests (required for browsing OPEN requests,
+      // viewing My Requests, viewing Accepted Requests, and atomic accept checks).
+      allow read: if isSignedIn();
+
+      // Only the signed-in creator can create a new OPEN request under their own uid.
+      allow create: if isValidCreatePayload();
+
+      // Updates are restricted to the three valid workflow transitions:
+      // 1) Owner edits an OPEN request
+      // 2) Another user accepts an OPEN request
+      // 3) Owner marks an ACCEPTED request as COMPLETED
+      allow update: if isOwnerEditingOpenRequest()
+        || isHelperAcceptingOpenRequest()
+        || isOwnerCompletingAcceptedRequest();
+
+      // Only the request owner can delete their request.
+      allow delete: if isOwner();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
