@@ -7,24 +7,18 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
+import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
 import { createRequest } from '@/services/requestService';
-
-const categories = [
-  'Groceries',
-  'Medicine',
-  'Transport',
-  'Education',
-  'Household',
-  'Other',
-];
+import { showAlert } from '@/utils/alert';
 
 export default function CreateRequestScreen() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -33,15 +27,19 @@ export default function CreateRequestScreen() {
   const [neededDate, setNeededDate] = useState('');
   const [loading, setLoading] = useState(false);
 
+  if (!authLoading && !user) {
+    return <Redirect href="/" />;
+  }
+
   const handleSubmit = async () => {
     if (!title.trim() || !description.trim() ||
         !category || !location.trim() || !neededDate.trim()) {
-      Alert.alert('Missing Details', 'Please fill in all fields.');
+      showAlert('Missing Details', 'Please fill in all fields.');
       return;
     }
 
     if (!user) {
-      Alert.alert('Login Required', 'Please login first.');
+      showAlert('Login Required', 'Please login first.');
       return;
     }
 
@@ -50,7 +48,7 @@ export default function CreateRequestScreen() {
 
       await createRequest({
         userId: user.uid,
-        userName: user.displayName || 'Anonymous',
+        userName: user.displayName || user.email || 'Anonymous',
         title: title.trim(),
         description: description.trim(),
         category,
@@ -60,107 +58,109 @@ export default function CreateRequestScreen() {
         createdAt: new Date().toISOString(),
       });
 
-      Alert.alert('Success!', 'Your help request has been created.', [
-        {
-          text: 'OK',
-          onPress: () => router.replace('/home'),
-        },
-      ]);
+      showAlert('Success!', 'Your help request has been created.', () => {
+        router.replace('/home');
+      });
     } catch (error: any) {
-      Alert.alert('Error', error.message);
+      showAlert('Error', error?.message || 'Failed to create request.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Text style={styles.logo}>NeedMate</Text>
-      <Text style={styles.heading}>Create Help Request</Text>
-      <Text style={styles.subtitle}>
-        Tell the community what help you need.
-      </Text>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.logo}>NeedMate</Text>
+        <Text style={styles.heading}>Create Help Request</Text>
+        <Text style={styles.subtitle}>
+          Tell the community what help you need.
+        </Text>
 
-      <Text style={styles.label}>Request Title</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="e.g. Need help buying groceries"
-        value={title}
-        onChangeText={setTitle}
-      />
+        <Text style={styles.label}>Request Title</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="e.g. Need help buying groceries"
+          value={title}
+          onChangeText={setTitle}
+        />
 
-      <Text style={styles.label}>Description</Text>
-      <TextInput
-        style={[styles.input, styles.textArea]}
-        placeholder="Explain what kind of help you need..."
-        value={description}
-        onChangeText={setDescription}
-        multiline
-        numberOfLines={4}
-      />
+        <Text style={styles.label}>Description</Text>
+        <TextInput
+          style={[styles.input, styles.textArea]}
+          placeholder="Explain what kind of help you need..."
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          numberOfLines={4}
+        />
 
-      <Text style={styles.label}>Category</Text>
-      <View style={styles.categories}>
-        {categories.map((item) => (
-          <TouchableOpacity
-            key={item}
-            style={[
-              styles.categoryButton,
-              category === item && styles.selectedCategory,
-            ]}
-            onPress={() => setCategory(item)}
-          >
-            <Text
+        <Text style={styles.label}>Category</Text>
+        <View style={styles.categories}>
+          {REQUEST_CATEGORIES.map((item) => (
+            <TouchableOpacity
+              key={item}
               style={[
-                styles.categoryText,
-                category === item && styles.selectedCategoryText,
+                styles.categoryButton,
+                category === item && styles.selectedCategory,
               ]}
+              onPress={() => setCategory(item)}
             >
-              {item}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+              <Text
+                style={[
+                  styles.categoryText,
+                  category === item && styles.selectedCategoryText,
+                ]}
+              >
+                {item}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
-      <Text style={styles.label}>Location</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Enter your location"
-        value={location}
-        onChangeText={setLocation}
-      />
+        <Text style={styles.label}>Location</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter your location"
+          value={location}
+          onChangeText={setLocation}
+        />
 
-      <Text style={styles.label}>Date Help Needed</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="YYYY-MM-DD (e.g. 2026-12-10)"
-        value={neededDate}
-        onChangeText={setNeededDate}
-      />
+        <Text style={styles.label}>Date Help Needed</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="YYYY-MM-DD (e.g. 2026-12-10)"
+          value={neededDate}
+          onChangeText={setNeededDate}
+        />
 
-      <TouchableOpacity
-        style={styles.submitButton}
-        onPress={handleSubmit}
-        disabled={loading}
-      >
-        {loading ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.submitText}>Submit Request</Text>
-        )}
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.submitButton}
+          onPress={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={styles.submitText}>Submit Request</Text>
+          )}
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => router.back()}
-      >
-        <Text style={styles.backText}>Go Back</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => router.back()}
+        >
+          <Text style={styles.backText}>Go Back</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 

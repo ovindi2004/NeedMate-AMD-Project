@@ -1,3 +1,4 @@
+export type RequestStatus = 'OPEN' | 'ACCEPTED' | 'COMPLETED';
 
 export interface HelpRequest {
   id?: string;
@@ -8,6 +9,11 @@ export interface HelpRequest {
   category: string;
   location: string;
   neededDate: string;
-  status: 'OPEN' | 'ACCEPTED' | 'COMPLETED';
+  status: RequestStatus;
+  acceptedBy?: string;
+  acceptedByName?: string;
   createdAt: string;
+  updatedAt?: string;
+  acceptedAt?: string;
+  completedAt?: string;
 }

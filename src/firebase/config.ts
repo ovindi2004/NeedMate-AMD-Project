@@ -1,10 +1,7 @@
 
+import { Platform } from 'react-native';
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  initializeAuth,
-  getAuth,
-  getReactNativePersistence,
-} from 'firebase/auth';
+import * as FirebaseAuth from 'firebase/auth';
 import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import { getFirestore } from 'firebase/firestore';
 
@@ -21,14 +18,30 @@ const app = getApps().length === 0
   ? initializeApp(firebaseConfig)
   : getApp();
 
-export const auth = (() => {
-  try {
-    return initializeAuth(app, {
-      persistence: getReactNativePersistence(ReactNativeAsyncStorage),
-    });
-  } catch {
-    return getAuth(app);
+type GetReactNativePersistenceFn = (
+  storage: typeof ReactNativeAsyncStorage
+) => FirebaseAuth.Persistence;
+
+// @firebase/auth provides getReactNativePersistence in its React Native bundle,
+// though its root TypeScript entrypoint points to the browser declaration file.
+const getReactNativePersistence = (
+  FirebaseAuth as typeof FirebaseAuth & {
+    getReactNativePersistence?: GetReactNativePersistenceFn;
   }
+).getReactNativePersistence;
+
+export const auth = (() => {
+  if (Platform.OS !== 'web' && getReactNativePersistence) {
+    try {
+      return FirebaseAuth.initializeAuth(app, {
+        persistence: getReactNativePersistence(ReactNativeAsyncStorage),
+      });
+    } catch {
+      return FirebaseAuth.getAuth(app);
+    }
+  }
+
+  return FirebaseAuth.getAuth(app);
 })();
 
 export const db = getFirestore(app);

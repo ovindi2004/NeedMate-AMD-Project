@@ -2,11 +2,14 @@
 import { Stack } from 'expo-router';
 import { AuthProvider } from '@/context/AuthContext';
 
+export const unstable_settings = {
+  anchor: 'index',
+};
+
 export default function RootLayout() {
   return (
     <AuthProvider>
       <Stack
-        initialRouteName="index"
         screenOptions={{
           headerShown: false,
         }}
@@ -14,6 +17,12 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />
+        <Stack.Screen name="home" />
+        <Stack.Screen name="create-request" />
+        <Stack.Screen name="available-requests" />
+        <Stack.Screen name="my-requests" />
+        <Stack.Screen name="edit-request" />
+        <Stack.Screen name="accepted-requests" />
       </Stack>
     </AuthProvider>
   );

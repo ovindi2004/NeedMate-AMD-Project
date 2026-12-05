@@ -1,8 +1,23 @@
 
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { router } from 'expo-router';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
 
 export default function WelcomeScreen() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#5146E5" />
+      </View>
+    );
+  }
+
+  if (user) {
+    return <Redirect href="/home" />;
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.logo}>NeedMate</Text>
@@ -43,6 +58,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#F5F7FF',
     justifyContent: 'center',
     padding: 25,
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#F5F7FF',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   logo: {
     fontSize: 32,

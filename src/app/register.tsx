@@ -6,16 +6,18 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
 import { Link, router } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
 import { registerUser } from '@/services/authService';
+import { showAlert } from '@/utils/alert';
 
 export default function RegisterScreen() {
+  const { refreshUser } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -23,22 +25,24 @@ export default function RegisterScreen() {
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password) {
-      Alert.alert('Missing details', 'Please fill all fields.');
+      showAlert('Missing details', 'Please fill all fields.');
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert('Weak password', 'Password must have at least 6 characters.');
+      showAlert('Weak password', 'Password must have at least 6 characters.');
       return;
     }
 
     try {
       setLoading(true);
       await registerUser(name.trim(), email.trim(), password);
-      Alert.alert('Success', 'Your account has been created!');
-      router.replace('/home');
+      await refreshUser();
+      showAlert('Success', 'Your account has been created!', () => {
+        router.replace('/home');
+      });
     } catch (error: any) {
-      Alert.alert('Registration failed', error.message);
+      showAlert('Registration failed', error?.message || 'Unable to register.');
     } finally {
       setLoading(false);
     }

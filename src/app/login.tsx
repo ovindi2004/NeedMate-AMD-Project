@@ -6,7 +6,6 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +13,7 @@ import {
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { loginUser } from '@/services/authService';
+import { showAlert } from '@/utils/alert';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -22,7 +22,7 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
-      Alert.alert('Missing details', 'Please enter your email and password.');
+      showAlert('Missing details', 'Please enter your email and password.');
       return;
     }
 
@@ -31,7 +31,7 @@ export default function LoginScreen() {
       await loginUser(email.trim(), password);
       router.replace('/home');
     } catch (error: any) {
-      Alert.alert('Login failed', error.message);
+      showAlert('Login failed', error?.message || 'Unable to login.');
     } finally {
       setLoading(false);
     }
