@@ -33,7 +33,14 @@
           "imageWidth": 76
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow NeedMate to access your location to select and fill your help request address.",
+          "locationAlwaysAndWhenInUsePermission": "Allow NeedMate to access your location to select and fill your help request address."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

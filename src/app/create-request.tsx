@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -11,11 +11,15 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
 import { createRequest } from '@/services/requestService';
 import { showAlert } from '@/utils/alert';
+import {
+  consumePickedLocation,
+  formatCoordinates,
+} from '@/utils/locationSelection';
 
 export default function CreateRequestScreen() {
   const { user, loading: authLoading } = useAuth();
@@ -24,12 +28,44 @@ export default function CreateRequestScreen() {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState<number | undefined>(undefined);
+  const [longitude, setLongitude] = useState<number | undefined>(undefined);
   const [neededDate, setNeededDate] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      const picked = consumePickedLocation();
+      if (picked) {
+        setLocation(picked.address);
+        setLatitude(picked.latitude);
+        setLongitude(picked.longitude);
+      }
+    }, [])
+  );
 
   if (!authLoading && !user) {
     return <Redirect href="/" />;
   }
+
+  const handleOpenMap = () => {
+    router.push({
+      pathname: '/location-picker',
+      params:
+        typeof latitude === 'number' && typeof longitude === 'number'
+          ? {
+              lat: String(latitude),
+              lng: String(longitude),
+              address: location,
+            }
+          : undefined,
+    });
+  };
+
+  const handleClearPin = () => {
+    setLatitude(undefined);
+    setLongitude(undefined);
+  };
 
   const handleSubmit = async () => {
     if (!title.trim() || !description.trim() ||
@@ -53,6 +89,9 @@ export default function CreateRequestScreen() {
         description: description.trim(),
         category,
         location: location.trim(),
+        ...(typeof latitude === 'number' && typeof longitude === 'number'
+          ? { latitude, longitude }
+          : {}),
         neededDate: neededDate.trim(),
         status: 'OPEN',
         createdAt: new Date().toISOString(),
@@ -132,6 +171,25 @@ export default function CreateRequestScreen() {
           value={location}
           onChangeText={setLocation}
         />
+
+        <TouchableOpacity
+          style={styles.mapButton}
+          onPress={handleOpenMap}
+          disabled={loading}
+        >
+          <Text style={styles.mapButtonText}>📍 Choose on Map</Text>
+        </TouchableOpacity>
+
+        {typeof latitude === 'number' && typeof longitude === 'number' && (
+          <View style={styles.pinInfoRow}>
+            <Text style={styles.pinInfoText}>
+              📌 Pinned: {formatCoordinates(latitude, longitude)}
+            </Text>
+            <TouchableOpacity onPress={handleClearPin}>
+              <Text style={styles.clearPinText}>Clear pin</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <Text style={styles.label}>Date Help Needed</Text>
         <TextInput
@@ -254,6 +312,35 @@ const styles = StyleSheet.create({
   },
   backText: {
     color: '#5146E5',
+    fontWeight: '600',
+  },
+  mapButton: {
+    backgroundColor: '#EEEDFF',
+    padding: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  mapButtonText: {
+    color: '#5146E5',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  pinInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  pinInfoText: {
+    color: '#159B78',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  clearPinText: {
+    color: '#E04B59',
+    fontSize: 12,
     fontWeight: '600',
   },
 });

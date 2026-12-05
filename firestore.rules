@@ -10,6 +10,26 @@ service cloud.firestore {
       return value is string && value.size() > 0;
     }
 
+    function isValidLatitude(value) {
+      return value is number && value >= -90 && value <= 90;
+    }
+
+    function isValidLongitude(value) {
+      return value is number && value >= -180 && value <= 180;
+    }
+
+    function hasValidOptionalCoordinates() {
+      return (
+        (!('latitude' in request.resource.data) && !('longitude' in request.resource.data))
+        || (
+          'latitude' in request.resource.data
+          && 'longitude' in request.resource.data
+          && isValidLatitude(request.resource.data.latitude)
+          && isValidLongitude(request.resource.data.longitude)
+        )
+      );
+    }
+
     function isOwner() {
       return isSignedIn() && resource.data.userId == request.auth.uid;
     }
@@ -25,6 +45,8 @@ service cloud.firestore {
           'description',
           'category',
           'location',
+          'latitude',
+          'longitude',
           'neededDate',
           'status',
           'createdAt'
@@ -35,7 +57,8 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.category)
         && isNonEmptyString(request.resource.data.location)
         && isNonEmptyString(request.resource.data.neededDate)
-        && isNonEmptyString(request.resource.data.createdAt);
+        && isNonEmptyString(request.resource.data.createdAt)
+        && hasValidOptionalCoordinates();
     }
 
     function isOwnerEditingOpenRequest() {
@@ -47,6 +70,8 @@ service cloud.firestore {
           'description',
           'category',
           'location',
+          'latitude',
+          'longitude',
           'neededDate',
           'updatedAt'
         ])
@@ -55,7 +80,8 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.category)
         && isNonEmptyString(request.resource.data.location)
         && isNonEmptyString(request.resource.data.neededDate)
-        && (!('updatedAt' in request.resource.data) || isNonEmptyString(request.resource.data.updatedAt));
+        && (!('updatedAt' in request.resource.data) || isNonEmptyString(request.resource.data.updatedAt))
+        && hasValidOptionalCoordinates();
     }
 
     function isHelperAcceptingOpenRequest() {
@@ -102,7 +128,173 @@ service cloud.firestore {
         || isOwnerCompletingAcceptedRequest();
 
       // Only the request owner can delete their request.
-      allow delete: if isOwner();
+      allow delete: if isOwner()
+        && resource.data.status in ['OPEN', 'COMPLETED'];
+    }
+
+    function requestExists(requestId) {
+      return exists(/databases/$(database)/documents/helpRequests/$(requestId));
+    }
+
+    function getRequestData(requestId) {
+      return get(/databases/$(database)/documents/helpRequests/$(requestId)).data;
+    }
+
+    function isAcceptedParticipant(requestId) {
+      return isSignedIn()
+        && requestExists(requestId)
+        && getRequestData(requestId).status in ['ACCEPTED', 'COMPLETED']
+        && (
+          getRequestData(requestId).userId == request.auth.uid
+          || getRequestData(requestId).acceptedBy == request.auth.uid
+        );
+    }
+
+    function isConversationMember(requestId) {
+      return exists(/databases/$(database)/documents/conversations/$(requestId))
+        && (
+          get(/databases/$(database)/documents/conversations/$(requestId)).data.ownerId == request.auth.uid
+          || get(/databases/$(database)/documents/conversations/$(requestId)).data.helperId == request.auth.uid
+        );
+    }
+
+    // Private user profiles (phone numbers are never exposed publicly)
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.uid == request.auth.uid
+        && isNonEmptyString(request.resource.data.name)
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string);
+      allow delete: if false;
+    }
+
+    // Contact details shared strictly between the request owner and accepted helper
+    match /requestContacts/{requestId} {
+      allow read: if isSignedIn()
+        && requestExists(requestId)
+        && (
+          getRequestData(requestId).userId == request.auth.uid
+          || (
+            getRequestData(requestId).status in ['ACCEPTED', 'COMPLETED']
+            && getRequestData(requestId).acceptedBy == request.auth.uid
+          )
+        );
+
+      allow create: if isSignedIn()
+        && requestExists(requestId)
+        && request.resource.data.requestId == requestId
+        && isNonEmptyString(request.resource.data.ownerName)
+        && (
+          (
+            getRequestData(requestId).userId == request.auth.uid
+            && request.resource.data.ownerId == request.auth.uid
+            && (!('ownerPhone' in request.resource.data) || request.resource.data.ownerPhone is string)
+            && !('helperId' in request.resource.data)
+            && !('helperName' in request.resource.data)
+            && !('helperPhone' in request.resource.data)
+          )
+          || (
+            getRequestData(requestId).status in ['ACCEPTED', 'COMPLETED']
+            && getRequestData(requestId).acceptedBy == request.auth.uid
+            && request.resource.data.ownerId == getRequestData(requestId).userId
+            && !('ownerPhone' in request.resource.data)
+            && request.resource.data.helperId == request.auth.uid
+            && isNonEmptyString(request.resource.data.helperName)
+            && (!('helperPhone' in request.resource.data) || request.resource.data.helperPhone is string)
+          )
+        );
+
+      allow update: if isSignedIn()
+        && requestExists(requestId)
+        && (
+          (
+            getRequestData(requestId).userId == request.auth.uid
+            && resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'ownerName',
+              'ownerPhone',
+              'updatedAt'
+            ])
+            && isNonEmptyString(request.resource.data.ownerName)
+            && (!('ownerPhone' in request.resource.data) || request.resource.data.ownerPhone is string)
+          )
+          || (
+            getRequestData(requestId).status in ['ACCEPTED', 'COMPLETED']
+            && getRequestData(requestId).acceptedBy == request.auth.uid
+            && request.resource.data.helperId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'helperId',
+              'helperName',
+              'helperPhone',
+              'updatedAt'
+            ])
+            && isNonEmptyString(request.resource.data.helperName)
+            && (!('helperPhone' in request.resource.data) || request.resource.data.helperPhone is string)
+          )
+        );
+
+      allow delete: if isSignedIn()
+        && requestExists(requestId)
+        && getRequestData(requestId).userId == request.auth.uid
+        && getRequestData(requestId).status in ['OPEN', 'COMPLETED'];
+    }
+
+    // 1-to-1 Conversations scoped to an ACCEPTED or COMPLETED help request
+    match /conversations/{requestId} {
+      allow read: if isAcceptedParticipant(requestId)
+        && (
+          resource.data.ownerId == request.auth.uid
+          || resource.data.helperId == request.auth.uid
+        );
+
+      allow create: if isAcceptedParticipant(requestId)
+        && request.resource.data.id == requestId
+        && request.resource.data.requestId == requestId
+        && request.resource.data.ownerId == getRequestData(requestId).userId
+        && request.resource.data.helperId == getRequestData(requestId).acceptedBy
+        && request.resource.data.participants.size() == 2
+        && request.resource.data.participants.hasAll([
+          getRequestData(requestId).userId,
+          getRequestData(requestId).acceptedBy
+        ])
+        && isNonEmptyString(request.resource.data.requestTitle)
+        && isNonEmptyString(request.resource.data.ownerName)
+        && isNonEmptyString(request.resource.data.helperName)
+        && isNonEmptyString(request.resource.data.createdAt);
+
+      allow update: if isAcceptedParticipant(requestId)
+        && (
+          resource.data.ownerId == request.auth.uid
+          || resource.data.helperId == request.auth.uid
+        )
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessage',
+          'lastMessageSenderId',
+          'lastMessageAt'
+        ])
+        && request.resource.data.lastMessageSenderId == request.auth.uid
+        && isNonEmptyString(request.resource.data.lastMessage)
+        && isNonEmptyString(request.resource.data.lastMessageAt);
+
+      allow delete: if false;
+
+      // Messages subcollection - only authorized participants can read and send
+      match /messages/{messageId} {
+        allow read: if isAcceptedParticipant(requestId)
+          && isConversationMember(requestId);
+
+        allow create: if isAcceptedParticipant(requestId)
+          && isConversationMember(requestId)
+          && request.resource.data.conversationId == requestId
+          && request.resource.data.senderId == request.auth.uid
+          && isNonEmptyString(request.resource.data.senderName)
+          && isNonEmptyString(request.resource.data.text)
+          && request.resource.data.text.size() <= 2000
+          && isNonEmptyString(request.resource.data.createdAt);
+
+        allow update, delete: if false;
+      }
     }
 
     match /{document=**} {

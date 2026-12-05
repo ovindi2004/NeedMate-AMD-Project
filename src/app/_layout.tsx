@@ -23,6 +23,9 @@ export default function RootLayout() {
         <Stack.Screen name="my-requests" />
         <Stack.Screen name="edit-request" />
         <Stack.Screen name="accepted-requests" />
+        <Stack.Screen name="location-picker" />
+        <Stack.Screen name="contact-details" />
+        <Stack.Screen name="chat" />
       </Stack>
     </AuthProvider>
   );

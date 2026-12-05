@@ -5,8 +5,10 @@ import {
   getDoc,
   getDocs,
   doc,
+  setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   query,
   orderBy,
   where,
@@ -14,6 +16,7 @@ import {
 } from 'firebase/firestore';
 
 import { db } from '@/firebase/config';
+import { getUserProfile } from '@/services/authService';
 import { HelpRequest } from '@/types/request';
 
 const requestsCollection = collection(db, 'helpRequests');
@@ -21,9 +24,49 @@ const requestsCollection = collection(db, 'helpRequests');
 const sortByCreatedAtDesc = (requests: HelpRequest[]): HelpRequest[] =>
   requests.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
 
+const hasValidCoordinates = (
+  latitude?: number | null,
+  longitude?: number | null
+): latitude is number =>
+  typeof latitude === 'number' &&
+  Number.isFinite(latitude) &&
+  typeof longitude === 'number' &&
+  Number.isFinite(longitude);
+
 // Create a new help request
 export const createRequest = async (request: HelpRequest) => {
-  const docRef = await addDoc(requestsCollection, request);
+  const payload: HelpRequest = {
+    userId: request.userId,
+    userName: request.userName,
+    title: request.title,
+    description: request.description,
+    category: request.category,
+    location: request.location,
+    neededDate: request.neededDate,
+    status: request.status,
+    createdAt: request.createdAt,
+  };
+
+  if (hasValidCoordinates(request.latitude, request.longitude)) {
+    payload.latitude = request.latitude;
+    payload.longitude = request.longitude;
+  }
+
+  const docRef = await addDoc(requestsCollection, payload);
+
+  try {
+    const ownerProfile = await getUserProfile(request.userId).catch(() => null);
+    await setDoc(doc(db, 'requestContacts', docRef.id), {
+      requestId: docRef.id,
+      ownerId: request.userId,
+      ownerName: ownerProfile?.name?.trim() || request.userName,
+      ownerPhone: ownerProfile?.phone?.trim() || '',
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    // Contact details can still be synced lazily if initial write is skipped.
+  }
+
   return docRef.id;
 };
 
@@ -126,16 +169,52 @@ export const acceptRequest = async (
       acceptedAt: new Date().toISOString(),
     });
   });
+
+  try {
+    const helperProfile = await getUserProfile(userId).catch(() => null);
+    const contactRef = doc(db, 'requestContacts', id);
+    const existingContact = await getDoc(contactRef).catch(() => null);
+    const now = new Date().toISOString();
+
+    if (existingContact && existingContact.exists()) {
+      await updateDoc(contactRef, {
+        helperId: userId,
+        helperName: helperProfile?.name?.trim() || userName,
+        helperPhone: helperProfile?.phone?.trim() || '',
+        updatedAt: now,
+      });
+    } else {
+      const updatedReq = await getRequestById(id);
+      if (updatedReq) {
+        await setDoc(contactRef, {
+          requestId: id,
+          ownerId: updatedReq.userId,
+          ownerName: updatedReq.userName,
+          helperId: userId,
+          helperName: helperProfile?.name?.trim() || userName,
+          helperPhone: helperProfile?.phone?.trim() || '',
+          updatedAt: now,
+        });
+      }
+    }
+  } catch {
+    // Contact details can also be synced when opening Contact Details.
+  }
+};
+
+export type EditableRequestData = Pick<
+  HelpRequest,
+  'title' | 'description' | 'category' | 'location' | 'neededDate'
+> & {
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 // Update editable details of an OPEN help request owned by userId
 export const updateRequestDetails = async (
   id: string,
   userId: string,
-  data: Pick<
-    HelpRequest,
-    'title' | 'description' | 'category' | 'location' | 'neededDate'
-  >
+  data: EditableRequestData
 ) => {
   const requestRef = doc(db, 'helpRequests', id);
 
@@ -156,14 +235,24 @@ export const updateRequestDetails = async (
       throw new Error('Only open requests can be edited.');
     }
 
-    transaction.update(requestRef, {
+    const updatePayload: Record<string, unknown> = {
       title: data.title,
       description: data.description,
       category: data.category,
       location: data.location,
       neededDate: data.neededDate,
       updatedAt: new Date().toISOString(),
-    });
+    };
+
+    if (hasValidCoordinates(data.latitude, data.longitude)) {
+      updatePayload.latitude = data.latitude;
+      updatePayload.longitude = data.longitude;
+    } else if (data.latitude === null || data.longitude === null) {
+      updatePayload.latitude = deleteField();
+      updatePayload.longitude = deleteField();
+    }
+
+    transaction.update(requestRef, updatePayload);
   });
 };
 
@@ -211,6 +300,9 @@ export const deleteRequest = async (id: string, userId?: string) => {
     await deleteDoc(requestRef);
     return;
   }
+
+  // Remove linked contact record first while the helpRequest document still exists for rules check.
+  await deleteDoc(doc(db, 'requestContacts', id)).catch(() => {});
 
   await runTransaction(db, async (transaction) => {
     const requestSnapshot = await transaction.get(requestRef);

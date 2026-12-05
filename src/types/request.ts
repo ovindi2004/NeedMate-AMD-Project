@@ -8,6 +8,8 @@ export interface HelpRequest {
   description: string;
   category: string;
   location: string;
+  latitude?: number;
+  longitude?: number;
   neededDate: string;
   status: RequestStatus;
   acceptedBy?: string;

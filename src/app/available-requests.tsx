@@ -85,9 +85,19 @@ export default function AvailableRequestsScreen() {
             user.displayName || user.email || 'Helper'
           );
 
-          showAlert('Success', 'You have successfully accepted this request!');
-
           await loadRequests();
+
+          showConfirm(
+            'Request Accepted!',
+            'Would you like to view the owner’s contact details and chat now?',
+            () => {
+              router.push({
+                pathname: '/contact-details',
+                params: { id: item.id! },
+              });
+            },
+            'View Contact'
+          );
         } catch (error: any) {
           showAlert(
             'Accept Failed',

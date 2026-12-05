@@ -1,23 +1,88 @@
 
+import { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
 } from 'react-native';
 
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
-import { logoutUser } from '@/services/authService';
+import {
+  getUserProfile,
+  isValidPhoneNumber,
+  logoutUser,
+  upsertUserPhone,
+} from '@/services/authService';
 import { showAlert } from '@/utils/alert';
 
 export default function HomeScreen() {
   const { user, loading } = useAuth();
+  const [missingPhone, setMissingPhone] = useState(false);
+  const [phoneInput, setPhoneInput] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (loading || !user) return;
+
+      let active = true;
+      const checkProfilePhone = async () => {
+        try {
+          const profile = await getUserProfile(user.uid);
+          if (!active) return;
+          setMissingPhone(!profile?.phone?.trim());
+        } catch {
+          // Do not block Home screen if profile check fails offline.
+        }
+      };
+
+      void checkProfilePhone();
+      return () => {
+        active = false;
+      };
+    }, [loading, user])
+  );
 
   if (!loading && !user) {
     return <Redirect href="/" />;
   }
+
+  const handleSavePhone = async () => {
+    if (!user) return;
+    const trimmed = phoneInput.trim();
+    if (!isValidPhoneNumber(trimmed)) {
+      showAlert(
+        'Invalid Phone Number',
+        'Please enter a valid phone number (7 to 15 digits).'
+      );
+      return;
+    }
+
+    try {
+      setSavingPhone(true);
+      await upsertUserPhone(
+        user.uid,
+        user.displayName || user.email || 'NeedMate User',
+        user.email || '',
+        trimmed
+      );
+      setMissingPhone(false);
+      setPhoneInput('');
+      showAlert('Saved', 'Your contact phone number has been saved.');
+    } catch (error: any) {
+      showAlert(
+        'Save Failed',
+        error?.message || 'Unable to save your phone number.'
+      );
+    } finally {
+      setSavingPhone(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -55,6 +120,38 @@ export default function HomeScreen() {
           Together, we can make everyday life easier.
         </Text>
       </View>
+
+      {missingPhone && (
+        <View style={styles.phoneCard}>
+          <Text style={styles.phoneCardTitle}>
+            📞 Add Your Contact Phone Number
+          </Text>
+          <Text style={styles.phoneCardSubtitle}>
+            Shared privately only with the owner or helper of an accepted
+            request.
+          </Text>
+          <View style={styles.phoneInputRow}>
+            <TextInput
+              style={styles.phoneInput}
+              placeholder="e.g. +94771234567"
+              value={phoneInput}
+              onChangeText={setPhoneInput}
+              keyboardType="phone-pad"
+            />
+            <TouchableOpacity
+              style={styles.phoneSaveButton}
+              onPress={() => void handleSavePhone()}
+              disabled={savingPhone}
+            >
+              {savingPhone ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.phoneSaveText}>Save</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       <Text style={styles.sectionTitle}>
         What do you need today?
@@ -265,6 +362,59 @@ const styles = StyleSheet.create({
 
   footerText: {
     color: '#888',
+    fontSize: 14,
+  },
+
+  phoneCard: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    marginBottom: 8,
+    padding: 18,
+    borderRadius: 18,
+    elevation: 2,
+  },
+
+  phoneCardTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#20244A',
+  },
+
+  phoneCardSubtitle: {
+    fontSize: 13,
+    color: '#777',
+    marginTop: 4,
+    marginBottom: 12,
+  },
+
+  phoneInputRow: {
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+
+  phoneInput: {
+    flex: 1,
+    backgroundColor: '#F5F7FF',
+    borderWidth: 1,
+    borderColor: '#E1E3EF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+  },
+
+  phoneSaveButton: {
+    backgroundColor: '#5146E5',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+
+  phoneSaveText: {
+    color: '#FFFFFF',
+    fontWeight: 'bold',
     fontSize: 14,
   },
 });

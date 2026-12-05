@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,12 +10,21 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import {
+  Redirect,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
 import { getRequestById, updateRequestDetails } from '@/services/requestService';
 import { showAlert } from '@/utils/alert';
+import {
+  consumePickedLocation,
+  formatCoordinates,
+} from '@/utils/locationSelection';
 
 export default function EditRequestScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -25,9 +34,22 @@ export default function EditRequestScreen() {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
   const [neededDate, setNeededDate] = useState('');
   const [loadingRequest, setLoadingRequest] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      const picked = consumePickedLocation();
+      if (picked) {
+        setLocation(picked.address);
+        setLatitude(picked.latitude);
+        setLongitude(picked.longitude);
+      }
+    }, [])
+  );
 
   useEffect(() => {
     const loadRequest = async () => {
@@ -67,6 +89,12 @@ export default function EditRequestScreen() {
         setDescription(request.description);
         setCategory(request.category);
         setLocation(request.location);
+        setLatitude(
+          typeof request.latitude === 'number' ? request.latitude : null
+        );
+        setLongitude(
+          typeof request.longitude === 'number' ? request.longitude : null
+        );
         setNeededDate(request.neededDate);
       } catch (error: any) {
         showAlert(
@@ -87,6 +115,25 @@ export default function EditRequestScreen() {
   if (!authLoading && !user) {
     return <Redirect href="/" />;
   }
+
+  const handleOpenMap = () => {
+    router.push({
+      pathname: '/location-picker',
+      params:
+        typeof latitude === 'number' && typeof longitude === 'number'
+          ? {
+              lat: String(latitude),
+              lng: String(longitude),
+              address: location,
+            }
+          : undefined,
+    });
+  };
+
+  const handleClearPin = () => {
+    setLatitude(null);
+    setLongitude(null);
+  };
 
   const handleSave = async () => {
     if (
@@ -113,6 +160,8 @@ export default function EditRequestScreen() {
         description: description.trim(),
         category,
         location: location.trim(),
+        latitude,
+        longitude,
         neededDate: neededDate.trim(),
       });
 
@@ -199,6 +248,25 @@ export default function EditRequestScreen() {
           value={location}
           onChangeText={setLocation}
         />
+
+        <TouchableOpacity
+          style={styles.mapButton}
+          onPress={handleOpenMap}
+          disabled={saving}
+        >
+          <Text style={styles.mapButtonText}>📍 Choose on Map</Text>
+        </TouchableOpacity>
+
+        {typeof latitude === 'number' && typeof longitude === 'number' && (
+          <View style={styles.pinInfoRow}>
+            <Text style={styles.pinInfoText}>
+              📌 Pinned: {formatCoordinates(latitude, longitude)}
+            </Text>
+            <TouchableOpacity onPress={handleClearPin}>
+              <Text style={styles.clearPinText}>Clear pin</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <Text style={styles.label}>Date Help Needed</Text>
         <TextInput
@@ -335,6 +403,35 @@ const styles = StyleSheet.create({
   },
   backText: {
     color: '#5146E5',
+    fontWeight: '600',
+  },
+  mapButton: {
+    backgroundColor: '#EEEDFF',
+    padding: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+  mapButtonText: {
+    color: '#5146E5',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  pinInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  pinInfoText: {
+    color: '#159B78',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  clearPinText: {
+    color: '#E04B59',
+    fontSize: 12,
     fontWeight: '600',
   },
 });

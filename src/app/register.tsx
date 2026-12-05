@@ -13,19 +13,28 @@ import {
 } from 'react-native';
 import { Link, router } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
-import { registerUser } from '@/services/authService';
+import { isValidPhoneNumber, registerUser } from '@/services/authService';
 import { showAlert } from '@/utils/alert';
 
 export default function RegisterScreen() {
   const { refreshUser } = useAuth();
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!name.trim() || !email.trim() || !password) {
+    if (!name.trim() || !phone.trim() || !email.trim() || !password) {
       showAlert('Missing details', 'Please fill all fields.');
+      return;
+    }
+
+    if (!isValidPhoneNumber(phone.trim())) {
+      showAlert(
+        'Invalid phone number',
+        'Please enter a valid phone number (7 to 15 digits).'
+      );
       return;
     }
 
@@ -36,7 +45,7 @@ export default function RegisterScreen() {
 
     try {
       setLoading(true);
-      await registerUser(name.trim(), email.trim(), password);
+      await registerUser(name.trim(), email.trim(), password, phone.trim());
       await refreshUser();
       showAlert('Success', 'Your account has been created!', () => {
         router.replace('/home');
@@ -71,6 +80,15 @@ export default function RegisterScreen() {
           placeholder="Enter your name"
           value={name}
           onChangeText={setName}
+        />
+
+        <Text style={styles.label}>Phone Number</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter your phone number (e.g. +94771234567)"
+          value={phone}
+          onChangeText={setPhone}
+          keyboardType="phone-pad"
         />
 
         <Text style={styles.label}>Email Address</Text>

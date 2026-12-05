@@ -163,6 +163,36 @@ export default function AcceptedRequestsScreen() {
                     </Text>
                   </View>
                 )}
+
+                {item.id && (
+                  <View style={styles.commRow}>
+                    <TouchableOpacity
+                      style={styles.contactButton}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/contact-details',
+                          params: { id: item.id! },
+                        })
+                      }
+                    >
+                      <Text style={styles.contactButtonText}>
+                        📞 Contact Details
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.chatButton}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/chat',
+                          params: { id: item.id! },
+                        })
+                      }
+                    >
+                      <Text style={styles.chatButtonText}>💬 Chat</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))
           )}
@@ -343,6 +373,35 @@ const styles = StyleSheet.create({
   },
   exploreButtonText: {
     color: '#FFFFFF',
+    fontWeight: 'bold',
+  },
+  commRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  contactButton: {
+    flex: 1,
+    backgroundColor: '#159B78',
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  contactButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  chatButton: {
+    flex: 1,
+    backgroundColor: '#5146E5',
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  chatButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: 'bold',
   },
 });

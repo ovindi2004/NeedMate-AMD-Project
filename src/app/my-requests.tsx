@@ -221,6 +221,37 @@ export default function MyRequestsScreen() {
                   </View>
                 )}
 
+                {(item.status === 'ACCEPTED' || item.status === 'COMPLETED') &&
+                  item.id && (
+                    <View style={styles.commRow}>
+                      <TouchableOpacity
+                        style={styles.contactButton}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/contact-details',
+                            params: { id: item.id! },
+                          })
+                        }
+                      >
+                        <Text style={styles.contactButtonText}>
+                          📞 Contact Details
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.chatButton}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/chat',
+                            params: { id: item.id! },
+                          })
+                        }
+                      >
+                        <Text style={styles.chatButtonText}>💬 Chat</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
                 {item.status === 'OPEN' && (
                   <View style={styles.actionRow}>
                     <TouchableOpacity
@@ -528,5 +559,34 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     opacity: 0.6,
+  },
+  commRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  contactButton: {
+    flex: 1,
+    backgroundColor: '#E9F8F2',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  contactButtonText: {
+    color: '#159B78',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  chatButton: {
+    flex: 1,
+    backgroundColor: '#EEEDFF',
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  chatButtonText: {
+    color: '#5146E5',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
 });
