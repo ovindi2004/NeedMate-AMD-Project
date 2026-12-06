@@ -10,8 +10,9 @@ import {
   updateDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 
-import { db } from '@/firebase/config';
+import { db, storage } from '@/firebase/config';
 import { getUserProfile } from '@/services/authService';
 import type { ChatMessage, Conversation, RequestContact } from '@/types/chat';
 import type { HelpRequest } from '@/types/request';
@@ -122,17 +123,60 @@ export const ensureConversation = async (
   const conversation: Conversation = {
     id: request.id,
     requestId: request.id,
-    requestTitle: request.title,
+    requestTitle: request.title?.trim() || 'Help Request',
     ownerId: request.userId,
-    ownerName: request.userName,
+    ownerName: request.userName?.trim() || 'Request Owner',
     helperId: request.acceptedBy,
-    helperName: request.acceptedByName || 'Helper',
+    helperName: request.acceptedByName?.trim() || 'Helper',
     participants: [request.userId, request.acceptedBy],
     createdAt: new Date().toISOString(),
   };
 
-  await setDoc(conversationRef, conversation);
-  return conversation;
+  try {
+    await setDoc(conversationRef, conversation);
+    return conversation;
+  } catch (error) {
+    // Handle concurrent creation by the other participant.
+    const retryExisting = await getDoc(conversationRef).catch(() => null);
+    if (retryExisting && retryExisting.exists()) {
+      return retryExisting.data() as Conversation;
+    }
+    throw error;
+  }
+};
+
+export const uploadChatImage = async (
+  requestId: string,
+  senderId: string,
+  imageUri: string
+): Promise<string> => {
+  const response = await fetch(imageUri);
+  if (!response.ok) {
+    throw new Error('Unable to read the selected image file.');
+  }
+
+  const blob = await response.blob();
+  const maxBytes = 10 * 1024 * 1024;
+  if (blob.size > maxBytes) {
+    (blob as Blob & { close?: () => void }).close?.();
+    throw new Error('Image is too large. Please choose an image under 10 MB.');
+  }
+
+  const contentType =
+    blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+  const extension = contentType.split('/')[1] || 'jpg';
+  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+  const storageRef = ref(
+    storage,
+    `chatImages/${requestId}/${senderId}/${fileName}`
+  );
+
+  try {
+    await uploadBytes(storageRef, blob, { contentType });
+    return await getDownloadURL(storageRef);
+  } finally {
+    (blob as Blob & { close?: () => void }).close?.();
+  }
 };
 
 export const sendChatMessage = async (

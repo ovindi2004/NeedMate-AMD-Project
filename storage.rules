@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedChatParticipant(requestId) {
+      let reqPath = /databases/(default)/documents/helpRequests/$(requestId);
+      return isSignedIn()
+        && firestore.exists(reqPath)
+        && firestore.get(reqPath).data.status in ['ACCEPTED', 'COMPLETED']
+        && (
+          firestore.get(reqPath).data.userId == request.auth.uid
+          || firestore.get(reqPath).data.acceptedBy == request.auth.uid
+        );
+    }
+
+    match /chatImages/{requestId}/{senderId}/{fileName} {
+      // Only the request owner and accepted helper can view shared chat photos.
+      allow read: if isAuthorizedChatParticipant(requestId);
+
+      // Only an authorized participant uploading under their own uid can upload images (<= 10 MB).
+      allow create: if isAuthorizedChatParticipant(requestId)
+        && senderId == request.auth.uid
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
