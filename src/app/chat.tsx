@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
@@ -10,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
@@ -34,15 +36,21 @@ const formatMessageTime = (isoString: string): string => {
 };
 
 export default function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, requestId: requestIdParam } = useLocalSearchParams<{
+    id?: string;
+    requestId?: string;
+  }>();
   const { user, loading: authLoading } = useAuth();
 
-  const requestId = Array.isArray(id) ? id[0] : id;
+  const rawId = id ?? requestIdParam;
+  const requestId = Array.isArray(rawId) ? rawId[0] : rawId;
   const listRef = useRef<FlatList<ChatMessage> | null>(null);
 
   const [request, setRequest] = useState<HelpRequest | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageText, setMessageText] = useState('');
+  const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
+  const [pickingImage, setPickingImage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -95,18 +103,28 @@ export default function ChatScreen() {
             setMessages(nextMessages);
             setLoading(false);
           },
-          (err) => {
+          (err: any) => {
             if (!isMounted) return;
+            const isPermissionError =
+              err?.code === 'permission-denied' ||
+              String(err?.message || '').toLowerCase().includes('permission');
             setErrorMessage(
-              err?.message || 'Unable to load conversation messages.'
+              isPermissionError
+                ? 'Missing Firestore permissions for chat. Please publish the latest firestore.rules in Firebase Console and try again.'
+                : err?.message || 'Unable to load conversation messages.'
             );
             setLoading(false);
           }
         );
       } catch (error: any) {
         if (!isMounted) return;
+        const isPermissionError =
+          error?.code === 'permission-denied' ||
+          String(error?.message || '').toLowerCase().includes('permission');
         setErrorMessage(
-          error?.message || 'Unable to open this conversation.'
+          isPermissionError
+            ? 'Missing Firestore permissions for chat. Please publish the latest firestore.rules in Firebase Console and try again.'
+            : error?.message || 'Unable to open this conversation.'
         );
         setLoading(false);
       }
@@ -140,6 +158,40 @@ export default function ChatScreen() {
   const otherName = isOwner
     ? request?.acceptedByName || 'Accepted Helper'
     : request?.userName || 'Request Owner';
+
+  const handlePickFromGallery = async () => {
+    if (pickingImage || sending) return;
+
+    try {
+      setPickingImage(true);
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        showAlert(
+          'Permission Required',
+          'Please allow photo library access in your device settings to select an image.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.7,
+      });
+
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setSelectedImageUri(result.assets[0].uri);
+      }
+    } catch (error: any) {
+      showAlert(
+        'Gallery Error',
+        error?.message || 'Unable to select an image from gallery.'
+      );
+    } finally {
+      setPickingImage(false);
+    }
+  };
 
   const handleSend = async () => {
     const trimmed = messageText.trim();
@@ -301,7 +353,45 @@ export default function ChatScreen() {
               }}
             />
 
+            {selectedImageUri && (
+              <View style={styles.previewBar}>
+                <Image
+                  source={{ uri: selectedImageUri }}
+                  style={styles.previewThumbnail}
+                />
+                <View style={styles.previewInfo}>
+                  <Text style={styles.previewTitle}>Photo selected</Text>
+                  <Text style={styles.previewSubtitle}>
+                    Ready to share in this chat
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.removePreviewButton}
+                  onPress={() => setSelectedImageUri(null)}
+                  disabled={sending}
+                >
+                  <Text style={styles.removePreviewText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             <View style={styles.composer}>
+              <TouchableOpacity
+                style={[
+                  styles.mediaButton,
+                  (pickingImage || sending) && styles.sendDisabled,
+                ]}
+                onPress={() => void handlePickFromGallery()}
+                disabled={pickingImage || sending}
+                accessibilityLabel="Choose image from gallery"
+              >
+                {pickingImage ? (
+                  <ActivityIndicator color="#5146E5" size="small" />
+                ) : (
+                  <Text style={styles.mediaButtonText}>🖼️</Text>
+                )}
+              </TouchableOpacity>
+
               <TextInput
                 style={styles.input}
                 placeholder="Type a message..."
@@ -495,7 +585,60 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: '#E1E3EF',
-    gap: 10,
+    gap: 8,
+  },
+  previewBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E1E3EF',
+    gap: 12,
+  },
+  previewThumbnail: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: '#EEEDFF',
+  },
+  previewInfo: {
+    flex: 1,
+  },
+  previewTitle: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#20244A',
+  },
+  previewSubtitle: {
+    fontSize: 12,
+    color: '#777',
+    marginTop: 2,
+  },
+  removePreviewButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#FEE2E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  removePreviewText: {
+    color: '#E04B59',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  mediaButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EEEDFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  mediaButtonText: {
+    fontSize: 18,
   },
   input: {
     flex: 1,

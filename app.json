@@ -40,6 +40,14 @@
           "locationWhenInUsePermission": "Allow NeedMate to access your location to select and fill your help request address.",
           "locationAlwaysAndWhenInUsePermission": "Allow NeedMate to access your location to select and fill your help request address."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow NeedMate to access your photos so you can share images in chat.",
+          "cameraPermission": "Allow NeedMate to access your camera so you can take and share photos in chat.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {
