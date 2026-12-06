@@ -193,6 +193,40 @@ export default function ChatScreen() {
     }
   };
 
+  const handleCaptureFromCamera = async () => {
+    if (pickingImage || sending) return;
+
+    try {
+      setPickingImage(true);
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+
+      if (!permission.granted) {
+        showAlert(
+          'Permission Required',
+          'Please allow camera access in your device settings to take a photo.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.7,
+      });
+
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setSelectedImageUri(result.assets[0].uri);
+      }
+    } catch (error: any) {
+      showAlert(
+        'Camera Error',
+        error?.message || 'Unable to capture a photo with the camera.'
+      );
+    } finally {
+      setPickingImage(false);
+    }
+  };
+
   const handleSend = async () => {
     const trimmed = messageText.trim();
     if (!trimmed || !user || !requestId || sending) {
@@ -390,6 +424,18 @@ export default function ChatScreen() {
                 ) : (
                   <Text style={styles.mediaButtonText}>🖼️</Text>
                 )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.mediaButton,
+                  (pickingImage || sending) && styles.sendDisabled,
+                ]}
+                onPress={() => void handleCaptureFromCamera()}
+                disabled={pickingImage || sending}
+                accessibilityLabel="Take photo with camera"
+              >
+                <Text style={styles.mediaButtonText}>📷</Text>
               </TouchableOpacity>
 
               <TextInput
