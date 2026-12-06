@@ -15,6 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
+import { ChatImageMessage } from '@/components/ChatImageMessage';
 import { useAuth } from '@/context/AuthContext';
 import {
   ensureConversation,
@@ -376,10 +377,9 @@ export default function ChatScreen() {
                       </Text>
 
                       {Boolean(item.imageUrl) && (
-                        <Image
-                          source={{ uri: item.imageUrl }}
-                          style={styles.messageImage}
-                          resizeMode="cover"
+                        <ChatImageMessage
+                          uri={item.imageUrl!}
+                          isSent={isSent}
                         />
                       )}
 
@@ -418,9 +418,13 @@ export default function ChatScreen() {
                   style={styles.previewThumbnail}
                 />
                 <View style={styles.previewInfo}>
-                  <Text style={styles.previewTitle}>Photo selected</Text>
+                  <Text style={styles.previewTitle}>
+                    {sending ? 'Uploading photo...' : 'Photo selected'}
+                  </Text>
                   <Text style={styles.previewSubtitle}>
-                    Ready to share in this chat
+                    {sending
+                      ? 'Please wait while your photo uploads'
+                      : 'Ready to share in this chat'}
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -630,13 +634,6 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 15,
     lineHeight: 21,
-  },
-  messageImage: {
-    width: 220,
-    height: 220,
-    borderRadius: 12,
-    marginTop: 4,
-    backgroundColor: '#E1E3EF',
   },
   captionSpacing: {
     marginTop: 6,
