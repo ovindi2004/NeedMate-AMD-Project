@@ -244,7 +244,8 @@ service cloud.firestore {
     match /conversations/{requestId} {
       allow read: if isAcceptedParticipant(requestId)
         && (
-          resource.data.ownerId == request.auth.uid
+          resource == null
+          || resource.data.ownerId == request.auth.uid
           || resource.data.helperId == request.auth.uid
         );
 
@@ -289,9 +290,22 @@ service cloud.firestore {
           && request.resource.data.conversationId == requestId
           && request.resource.data.senderId == request.auth.uid
           && isNonEmptyString(request.resource.data.senderName)
-          && isNonEmptyString(request.resource.data.text)
+          && request.resource.data.text is string
           && request.resource.data.text.size() <= 2000
-          && isNonEmptyString(request.resource.data.createdAt);
+          && isNonEmptyString(request.resource.data.createdAt)
+          && (
+            (
+              (!('type' in request.resource.data) || request.resource.data.type == 'text')
+              && isNonEmptyString(request.resource.data.text)
+              && !('imageUrl' in request.resource.data)
+            )
+            || (
+              request.resource.data.type == 'image'
+              && isNonEmptyString(request.resource.data.imageUrl)
+              && request.resource.data.imageUrl.size() <= 2048
+              && request.resource.data.imageUrl.matches('https://.*')
+            )
+          );
 
         allow update, delete: if false;
       }

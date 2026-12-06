@@ -20,6 +20,7 @@ import {
   ensureConversation,
   isAuthorizedForRequestCommunication,
   sendChatMessage,
+  sendImageMessage,
   subscribeToMessages,
 } from '@/services/contactChatService';
 import { getRequestById } from '@/services/requestService';
@@ -229,21 +230,33 @@ export default function ChatScreen() {
 
   const handleSend = async () => {
     const trimmed = messageText.trim();
-    if (!trimmed || !user || !requestId || sending) {
+    if ((!trimmed && !selectedImageUri) || !user || !requestId || sending) {
       return;
     }
+
+    const imageToSend = selectedImageUri;
+    const senderName = user.displayName || user.email || 'NeedMate User';
 
     try {
       setSending(true);
       setMessageText('');
-      await sendChatMessage(
-        requestId,
-        user.uid,
-        user.displayName || user.email || 'NeedMate User',
-        trimmed
-      );
+      if (imageToSend) {
+        setSelectedImageUri(null);
+        await sendImageMessage(
+          requestId,
+          user.uid,
+          senderName,
+          imageToSend,
+          trimmed
+        );
+      } else {
+        await sendChatMessage(requestId, user.uid, senderName, trimmed);
+      }
     } catch (error: any) {
       setMessageText(trimmed);
+      if (imageToSend) {
+        setSelectedImageUri(imageToSend);
+      }
       showAlert(
         'Send Failed',
         error?.message || 'Unable to send your message.'
@@ -362,14 +375,25 @@ export default function ChatScreen() {
                         {isSent ? 'You' : item.senderName}
                       </Text>
 
-                      <Text
-                        style={[
-                          styles.messageText,
-                          isSent ? styles.sentText : styles.receivedText,
-                        ]}
-                      >
-                        {item.text}
-                      </Text>
+                      {Boolean(item.imageUrl) && (
+                        <Image
+                          source={{ uri: item.imageUrl }}
+                          style={styles.messageImage}
+                          resizeMode="cover"
+                        />
+                      )}
+
+                      {Boolean(item.text) && (
+                        <Text
+                          style={[
+                            styles.messageText,
+                            isSent ? styles.sentText : styles.receivedText,
+                            Boolean(item.imageUrl) && styles.captionSpacing,
+                          ]}
+                        >
+                          {item.text}
+                        </Text>
+                      )}
 
                       <Text
                         style={[
@@ -451,10 +475,11 @@ export default function ChatScreen() {
               <TouchableOpacity
                 style={[
                   styles.sendButton,
-                  (!messageText.trim() || sending) && styles.sendDisabled,
+                  ((!messageText.trim() && !selectedImageUri) || sending) &&
+                    styles.sendDisabled,
                 ]}
                 onPress={() => void handleSend()}
-                disabled={!messageText.trim() || sending}
+                disabled={(!messageText.trim() && !selectedImageUri) || sending}
               >
                 {sending ? (
                   <ActivityIndicator color="#FFFFFF" size="small" />
@@ -605,6 +630,16 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 15,
     lineHeight: 21,
+  },
+  messageImage: {
+    width: 220,
+    height: 220,
+    borderRadius: 12,
+    marginTop: 4,
+    backgroundColor: '#E1E3EF',
+  },
+  captionSpacing: {
+    marginTop: 6,
   },
   sentText: {
     color: '#FFFFFF',

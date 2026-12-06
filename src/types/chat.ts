@@ -24,11 +24,15 @@ export interface Conversation {
   createdAt: string;
 }
 
+export type ChatMessageType = 'text' | 'image';
+
 export interface ChatMessage {
   id?: string;
   conversationId: string;
   senderId: string;
   senderName: string;
+  type?: ChatMessageType;
   text: string;
+  imageUrl?: string;
   createdAt: string;
 }

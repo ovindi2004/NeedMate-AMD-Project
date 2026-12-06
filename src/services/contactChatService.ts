@@ -202,12 +202,47 @@ export const sendChatMessage = async (
     conversationId: requestId,
     senderId,
     senderName: senderName || 'User',
+    type: 'text',
     text: trimmedText,
     createdAt: now,
   });
 
   await updateDoc(doc(db, 'conversations', requestId), {
     lastMessage: trimmedText,
+    lastMessageSenderId: senderId,
+    lastMessageAt: now,
+  });
+};
+
+export const sendImageMessage = async (
+  requestId: string,
+  senderId: string,
+  senderName: string,
+  imageUri: string,
+  caption = ''
+): Promise<void> => {
+  const imageUrl = await uploadChatImage(requestId, senderId, imageUri);
+  const trimmedCaption = caption.trim();
+  const now = new Date().toISOString();
+  const messagesCollection = collection(
+    db,
+    'conversations',
+    requestId,
+    'messages'
+  );
+
+  await addDoc(messagesCollection, {
+    conversationId: requestId,
+    senderId,
+    senderName: senderName || 'User',
+    type: 'image',
+    text: trimmedCaption,
+    imageUrl,
+    createdAt: now,
+  });
+
+  await updateDoc(doc(db, 'conversations', requestId), {
+    lastMessage: trimmedCaption ? `📷 ${trimmedCaption}` : '📷 Photo',
     lastMessageSenderId: senderId,
     lastMessageAt: now,
   });
