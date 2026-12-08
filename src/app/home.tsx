@@ -12,7 +12,9 @@ import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
+import { useNotifications } from '@/context/NotificationContext';
 import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
   getUserProfile,
@@ -22,17 +24,9 @@ import {
 import { getAcceptedRequests, getMyRequests } from '@/services/requestService';
 import { showAlert } from '@/utils/alert';
 
-const getInitials = (name?: string | null): string => {
-  const clean = (name || 'NM').trim();
-  const parts = clean.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase();
-};
-
 export default function HomeScreen() {
-  const { user, loading } = useAuth();
+  const { user, loading, profilePhotoUrl } = useAuth();
+  const { unreadCount } = useNotifications();
   const { colors } = useNeedMateTheme();
 
   const [missingPhone, setMissingPhone] = useState(false);
@@ -111,12 +105,7 @@ export default function HomeScreen() {
   };
 
   const handleNotificationPress = () => {
-    showAlert(
-      'Notifications',
-      activeUpdatesCount > 0
-        ? `You have ${activeUpdatesCount} active accepted request(s) in progress. Open My Requests or Accepted Requests to chat or view contact details.`
-        : 'You are all caught up! No active requests in progress right now.'
-    );
+    router.push('/notifications');
   };
 
   const displayName = user?.displayName || 'Friend';
@@ -141,11 +130,13 @@ export default function HomeScreen() {
               onPress={() => router.push('/profile')}
               activeOpacity={0.8}
             >
-              <View
-                style={[styles.avatarCircle, { backgroundColor: colors.primary }]}
-              >
-                <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
-              </View>
+              <UserAvatar
+                name={displayName}
+                photoUrl={profilePhotoUrl}
+                size={44}
+                backgroundColor={colors.primary}
+                textColor="#FFFFFF"
+              />
               <View style={styles.greetingCol}>
                 <Text style={styles.greetingName} numberOfLines={1}>
                   Hello, {displayName}!
@@ -162,12 +153,12 @@ export default function HomeScreen() {
               accessibilityLabel="Notifications"
             >
               <Ionicons name="notifications" size={22} color="#FFFFFF" />
-              {activeUpdatesCount > 0 && (
+              {unreadCount > 0 && (
                 <View
                   style={[styles.bellBadge, { backgroundColor: colors.danger }]}
                 >
                   <Text style={styles.bellBadgeText}>
-                    {activeUpdatesCount}
+                    {unreadCount > 9 ? '9+' : unreadCount}
                   </Text>
                 </View>
               )}

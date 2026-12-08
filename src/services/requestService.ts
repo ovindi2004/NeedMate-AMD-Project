@@ -18,6 +18,7 @@ import {
 import { db } from '@/firebase/config';
 import { getUserProfile } from '@/services/authService';
 import { ensureConversation } from '@/services/contactChatService';
+import { createNotification } from '@/services/notificationService';
 import { HelpRequest } from '@/types/request';
 
 const requestsCollection = collection(db, 'helpRequests');
@@ -200,6 +201,15 @@ export const acceptRequest = async (
 
     if (updatedReq) {
       await ensureConversation(updatedReq).catch(() => {});
+      await createNotification({
+        id: `accept_${id}_${userId}`,
+        recipientUserId: updatedReq.userId,
+        title: 'Request Accepted',
+        message: `${userName || 'A helper'} accepted your help request "${updatedReq.title}".`,
+        type: 'request_accepted',
+        relatedRequestId: id,
+        senderUserId: userId,
+      });
     }
   } catch {
     // Contact details can also be synced when opening Contact Details.
@@ -263,6 +273,11 @@ export const updateRequestDetails = async (
 // Mark an ACCEPTED help request as COMPLETED by the request owner
 export const completeRequest = async (id: string, userId: string) => {
   const requestRef = doc(db, 'helpRequests', id);
+  let completedSummary: {
+    acceptedBy?: string;
+    title: string;
+    ownerName: string;
+  } | null = null;
 
   await runTransaction(db, async (transaction) => {
     const requestSnapshot = await transaction.get(requestRef);
@@ -281,11 +296,34 @@ export const completeRequest = async (id: string, userId: string) => {
       throw new Error('Only accepted requests can be marked as completed.');
     }
 
+    completedSummary = {
+      acceptedBy: requestData.acceptedBy,
+      title: requestData.title || 'Help Request',
+      ownerName: requestData.userName || 'Request Owner',
+    };
+
     transaction.update(requestRef, {
       status: 'COMPLETED',
       completedAt: new Date().toISOString(),
     });
   });
+
+  if (completedSummary && (completedSummary as { acceptedBy?: string }).acceptedBy) {
+    const summary = completedSummary as {
+      acceptedBy: string;
+      title: string;
+      ownerName: string;
+    };
+    await createNotification({
+      id: `complete_${id}_${userId}`,
+      recipientUserId: summary.acceptedBy,
+      title: 'Request Completed',
+      message: `${summary.ownerName} marked "${summary.title}" as completed.`,
+      type: 'request_completed',
+      relatedRequestId: id,
+      senderUserId: userId,
+    });
+  }
 };
 
 // Update a help request

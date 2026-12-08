@@ -165,7 +165,11 @@ service cloud.firestore {
         && request.auth.uid == userId
         && request.resource.data.uid == request.auth.uid
         && isNonEmptyString(request.resource.data.name)
-        && (!('phone' in request.resource.data) || request.resource.data.phone is string);
+        && (!('phone' in request.resource.data) || request.resource.data.phone is string)
+        && (!('photoUrl' in request.resource.data)
+          || (isNonEmptyString(request.resource.data.photoUrl)
+            && request.resource.data.photoUrl.size() <= 2048
+            && request.resource.data.photoUrl.matches('https://.*')));
       allow delete: if false;
     }
 
@@ -290,13 +294,12 @@ service cloud.firestore {
           && request.resource.data.conversationId == requestId
           && request.resource.data.senderId == request.auth.uid
           && isNonEmptyString(request.resource.data.senderName)
-          && request.resource.data.text is string
-          && request.resource.data.text.size() <= 2000
           && isNonEmptyString(request.resource.data.createdAt)
           && (
             (
               (!('type' in request.resource.data) || request.resource.data.type == 'text')
               && isNonEmptyString(request.resource.data.text)
+              && request.resource.data.text.size() <= 2000
               && !('imageUrl' in request.resource.data)
             )
             || (
@@ -304,11 +307,76 @@ service cloud.firestore {
               && isNonEmptyString(request.resource.data.imageUrl)
               && request.resource.data.imageUrl.size() <= 2048
               && request.resource.data.imageUrl.matches('https://.*')
+              && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 2000))
             )
           );
 
         allow update, delete: if false;
       }
+    }
+
+    // In-app notifications: only the intended recipient can read or mark as read.
+    // Creation is strictly validated per event type against helpRequests participants.
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn()
+        && resource.data.recipientUserId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'recipientUserId',
+          'title',
+          'message',
+          'type',
+          'relatedRequestId',
+          'senderUserId',
+          'isRead',
+          'createdAt'
+        ])
+        && isNonEmptyString(request.resource.data.recipientUserId)
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.message)
+        && isNonEmptyString(request.resource.data.relatedRequestId)
+        && request.resource.data.senderUserId == request.auth.uid
+        && request.resource.data.recipientUserId != request.auth.uid
+        && request.resource.data.isRead == false
+        && isNonEmptyString(request.resource.data.createdAt)
+        && requestExists(request.resource.data.relatedRequestId)
+        && (
+          (
+            request.resource.data.type == 'request_accepted'
+            && getRequestData(request.resource.data.relatedRequestId).status == 'ACCEPTED'
+            && getRequestData(request.resource.data.relatedRequestId).acceptedBy == request.auth.uid
+            && request.resource.data.recipientUserId == getRequestData(request.resource.data.relatedRequestId).userId
+          )
+          || (
+            request.resource.data.type == 'request_completed'
+            && getRequestData(request.resource.data.relatedRequestId).status == 'COMPLETED'
+            && getRequestData(request.resource.data.relatedRequestId).userId == request.auth.uid
+            && request.resource.data.recipientUserId == getRequestData(request.resource.data.relatedRequestId).acceptedBy
+          )
+          || (
+            request.resource.data.type == 'new_message'
+            && isAcceptedParticipant(request.resource.data.relatedRequestId)
+            && isConversationMember(request.resource.data.relatedRequestId)
+            && (
+              (
+                getRequestData(request.resource.data.relatedRequestId).userId == request.auth.uid
+                && request.resource.data.recipientUserId == getRequestData(request.resource.data.relatedRequestId).acceptedBy
+              )
+              || (
+                getRequestData(request.resource.data.relatedRequestId).acceptedBy == request.auth.uid
+                && request.resource.data.recipientUserId == getRequestData(request.resource.data.relatedRequestId).userId
+              )
+            )
+          )
+        );
+
+      allow update: if isSignedIn()
+        && resource.data.recipientUserId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead'])
+        && request.resource.data.isRead == true;
+
+      allow delete: if false;
     }
 
     match /{document=**} {

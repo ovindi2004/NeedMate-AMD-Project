@@ -1,6 +1,8 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,37 +11,41 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
 import { CustomButton } from '@/components/CustomButton';
+import { CustomInput } from '@/components/CustomInput';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
+  changeUserPassword,
   getUserProfile,
   isValidPhoneNumber,
   logoutUser,
+  updateUserProfilePhoto,
   upsertUserPhone,
 } from '@/services/authService';
+import { uploadImageToCloudinary } from '@/services/contactChatService';
 import { getAcceptedRequests, getMyRequests } from '@/services/requestService';
-import { showAlert } from '@/utils/alert';
-
-const getInitials = (name?: string | null): string => {
-  const clean = (name || 'NM').trim();
-  const parts = clean.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return clean.slice(0, 2).toUpperCase();
-};
+import { showAlert, showConfirm } from '@/utils/alert';
 
 export default function ProfileScreen() {
-  const { user, loading } = useAuth();
+  const { user, loading, profilePhotoUrl, setProfilePhotoUrl, refreshUser } =
+    useAuth();
   const { colors } = useNeedMateTheme();
 
   const [phone, setPhone] = useState('');
   const [editingPhone, setEditingPhone] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
   const [myCount, setMyCount] = useState(0);
   const [acceptedCount, setAcceptedCount] = useState(0);
 
@@ -114,6 +120,114 @@ export default function ProfileScreen() {
 
   const displayName = user?.displayName || 'NeedMate User';
 
+  const handlePickProfilePhoto = async () => {
+    if (!user || uploadingPhoto) return;
+
+    try {
+      if (Platform.OS !== 'web') {
+        const permission =
+          await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          if (permission.canAskAgain === false) {
+            showConfirm(
+              'Gallery Permission Required',
+              'Please allow photo library access in your device settings to update your profile photo.',
+              () => void Linking.openSettings(),
+              'Open Settings'
+            );
+          } else {
+            showAlert(
+              'Permission Needed',
+              'Please allow photo library access to choose a profile photo.'
+            );
+          }
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) {
+        return;
+      }
+
+      setUploadingPhoto(true);
+      const uploadedUrl = await uploadImageToCloudinary(
+        result.assets[0].uri,
+        'needmate/profiles'
+      );
+      await updateUserProfilePhoto(
+        user.uid,
+        displayName,
+        user.email || '',
+        uploadedUrl
+      );
+      setProfilePhotoUrl(uploadedUrl);
+      await refreshUser();
+      showAlert('Profile Updated', 'Your profile photo has been updated.');
+    } catch (error: any) {
+      showAlert(
+        'Upload Failed',
+        error?.message || 'Unable to update your profile photo.'
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (savingPassword) return;
+
+    if (!currentPassword.trim() || !newPassword || !confirmPassword) {
+      showAlert(
+        'Missing Fields',
+        'Please fill in your current password, new password, and confirm password.'
+      );
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      showAlert(
+        'Password Too Short',
+        'New password must be at least 6 characters long.'
+      );
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      showAlert(
+        'Passwords Do Not Match',
+        'New password and confirm password must match.'
+      );
+      return;
+    }
+
+    try {
+      setSavingPassword(true);
+      await changeUserPassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setChangingPassword(false);
+      showAlert(
+        'Password Updated',
+        'Your password has been changed successfully.'
+      );
+    } catch (error: any) {
+      showAlert(
+        'Password Update Failed',
+        error?.message || 'Unable to change your password.'
+      );
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <ScrollView
@@ -138,19 +252,38 @@ export default function ProfileScreen() {
 
         {/* Centered Profile Header */}
         <View style={styles.profileHeader}>
-          <View
-            style={[
-              styles.avatarCircle,
-              {
-                backgroundColor: colors.secondarySoft,
-                borderColor: colors.border,
-              },
-            ]}
+          <TouchableOpacity
+            onPress={() => void handlePickProfilePhoto()}
+            disabled={uploadingPhoto}
+            activeOpacity={0.8}
+            style={styles.avatarTapWrap}
+            accessibilityLabel="Change profile photo"
           >
-            <Text style={[styles.avatarText, { color: colors.secondary }]}>
-              {getInitials(displayName)}
-            </Text>
-          </View>
+            <UserAvatar
+              name={displayName}
+              photoUrl={profilePhotoUrl}
+              size={88}
+              backgroundColor={colors.secondarySoft}
+              textColor={colors.secondary}
+              borderColor={colors.border}
+              borderWidth={2}
+            />
+            <View
+              style={[
+                styles.avatarCameraBadge,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.surface,
+                },
+              ]}
+            >
+              {uploadingPhoto ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons name="camera" size={14} color="#FFFFFF" />
+              )}
+            </View>
+          </TouchableOpacity>
           <Text style={[styles.userName, { color: colors.textPrimary }]}>
             {displayName}
           </Text>
@@ -337,12 +470,111 @@ export default function ProfileScreen() {
 
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() =>
-              showAlert(
-                'Notifications',
-                'Real-time updates are active for your accepted requests and chat messages.'
-              )
-            }
+            onPress={() => setChangingPassword((prev) => !prev)}
+          >
+            <View
+              style={[
+                styles.menuIconBox,
+                { backgroundColor: colors.primarySoft },
+              ]}
+            >
+              <Ionicons
+                name="lock-closed-outline"
+                size={20}
+                color={colors.primary}
+              />
+            </View>
+            <View style={styles.menuBody}>
+              <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>
+                Change Password
+              </Text>
+              <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                Update your account password
+              </Text>
+            </View>
+            <Ionicons
+              name={changingPassword ? 'chevron-down' : 'chevron-forward'}
+              size={18}
+              color={colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          {changingPassword && (
+            <>
+              <View
+                style={[styles.divider, { backgroundColor: colors.border }]}
+              />
+              <View style={styles.passwordFormWrap}>
+                <CustomInput
+                  label="Current Password"
+                  placeholder="Enter current password"
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  isPassword
+                  autoCapitalize="none"
+                />
+                <CustomInput
+                  label="New Password"
+                  placeholder="At least 6 characters"
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  isPassword
+                  autoCapitalize="none"
+                />
+                <CustomInput
+                  label="Confirm New Password"
+                  placeholder="Re-enter new password"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  isPassword
+                  autoCapitalize="none"
+                />
+                <View style={styles.phoneBtns}>
+                  <TouchableOpacity
+                    style={[
+                      styles.cancelPill,
+                      { backgroundColor: colors.surfaceMuted },
+                    ]}
+                    onPress={() => {
+                      setChangingPassword(false);
+                      setCurrentPassword('');
+                      setNewPassword('');
+                      setConfirmPassword('');
+                    }}
+                    disabled={savingPassword}
+                  >
+                    <Text
+                      style={[styles.cancelText, { color: colors.textSecondary }]}
+                    >
+                      Cancel
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.savePill,
+                      { backgroundColor: colors.primary },
+                    ]}
+                    onPress={() => void handleChangePassword()}
+                    disabled={savingPassword}
+                  >
+                    {savingPassword ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.saveText}>Update Password</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </>
+          )}
+
+          <View
+            style={[styles.divider, { backgroundColor: colors.border }]}
+          />
+
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => router.push('/notifications')}
           >
             <View
               style={[
@@ -491,18 +723,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 20,
   },
-  avatarCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    borderWidth: 2,
-    justifyContent: 'center',
-    alignItems: 'center',
+  avatarTapWrap: {
+    position: 'relative',
     marginBottom: 12,
   },
-  avatarText: {
-    fontSize: 28,
-    fontWeight: '800',
+  avatarCameraBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passwordFormWrap: {
+    paddingVertical: 14,
   },
   userName: {
     fontSize: 22,

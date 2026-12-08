@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
+  FlatList,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,21 +10,45 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
+import { RequestCard } from '@/components/RequestCard';
+import { UserAvatar } from '@/components/UserAvatar';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
+import { useNotifications } from '@/context/NotificationContext';
+import { db } from '@/firebase/config';
 import { useNeedMateTheme } from '@/hooks/use-theme';
-import { acceptRequest } from '@/services/requestService';
+import {
+  acceptRequest,
+  getAcceptedRequests,
+  getMyRequests,
+} from '@/services/requestService';
 import { getHelpRequestsViaRest } from '@/services/restApiService';
-import { HelpRequest } from '@/types/request';
+import type { HelpRequest } from '@/types/request';
 import { showAlert, showConfirm } from '@/utils/alert';
 
+const getInitials = (name?: string | null): string => {
+  const clean = (name || 'NM').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+};
+
+const sortByCreatedAtDesc = (items: HelpRequest[]): HelpRequest[] =>
+  [...items].sort((a, b) =>
+    (b.createdAt || '').localeCompare(a.createdAt || '')
+  );
+
 export default function AvailableRequestsScreen() {
-  const { user, loading: authLoading } = useAuth();
-  const { colors } = useNeedMateTheme();
+  const { user, loading: authLoading, profilePhotoUrl } = useAuth();
+  const { unreadCount } = useNotifications();
+  const { colors, isDark } = useNeedMateTheme();
 
   const [requests, setRequests] = useState<HelpRequest[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -33,8 +58,9 @@ export default function AvailableRequestsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [activeUpdatesCount, setActiveUpdatesCount] = useState(0);
 
-  const loadRequests = useCallback(async () => {
+  const loadRequestsViaRest = useCallback(async () => {
     if (!user) {
       setLoading(false);
       setRefreshing(false);
@@ -43,135 +69,195 @@ export default function AvailableRequestsScreen() {
 
     try {
       setError(null);
-      const allRequests = await getHelpRequestsViaRest();
+      const [allRequests, myReqs, acceptedReqs] = await Promise.all([
+        getHelpRequestsViaRest(),
+        getMyRequests(user.uid).catch(() => []),
+        getAcceptedRequests(user.uid).catch(() => []),
+      ]);
       const openRequests = allRequests.filter((item) => item.status === 'OPEN');
-      setRequests(openRequests);
+      setRequests(sortByCreatedAtDesc(openRequests));
+      const inProgress =
+        myReqs.filter((r) => r.status === 'ACCEPTED').length +
+        acceptedReqs.filter((r) => r.status === 'ACCEPTED').length;
+      setActiveUpdatesCount(inProgress);
     } catch (err: any) {
       const message = err?.message || 'Failed to load requests.';
       setError(message);
-      showAlert('Error', message);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [user]);
 
+  // Real-time Firestore listener for open feed requests
+  useEffect(() => {
+    if (authLoading || !user) {
+      return;
+    }
+
+    const q = query(
+      collection(db, 'helpRequests'),
+      where('status', '==', 'OPEN')
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items = snapshot.docs.map((document) => ({
+          id: document.id,
+          ...document.data(),
+        })) as HelpRequest[];
+        setRequests(sortByCreatedAtDesc(items));
+        setError(null);
+        setLoading(false);
+      },
+      () => {
+        // Fall back to REST API if snapshot fails
+        void loadRequestsViaRest();
+      }
+    );
+
+    return unsubscribe;
+  }, [authLoading, loadRequestsViaRest, user]);
+
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && user) {
-        void loadRequests();
+        void loadRequestsViaRest();
       } else if (!authLoading) {
         setLoading(false);
       }
-    }, [authLoading, loadRequests, user])
+    }, [authLoading, loadRequestsViaRest, user])
   );
 
   const filteredRequests = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const queryText = searchQuery.trim().toLowerCase();
     return requests.filter((item) => {
       const matchesCategory =
         selectedCategory === 'ALL' || item.category === selectedCategory;
       if (!matchesCategory) return false;
-      if (!query) return true;
+      if (!queryText) return true;
       return (
-        item.title.toLowerCase().includes(query) ||
-        item.description.toLowerCase().includes(query) ||
-        item.location.toLowerCase().includes(query) ||
-        item.category.toLowerCase().includes(query)
+        item.title.toLowerCase().includes(queryText) ||
+        item.description.toLowerCase().includes(queryText) ||
+        item.location.toLowerCase().includes(queryText) ||
+        item.category.toLowerCase().includes(queryText) ||
+        item.userName.toLowerCase().includes(queryText)
       );
     });
   }, [requests, searchQuery, selectedCategory]);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    void loadRequestsViaRest();
+  }, [loadRequestsViaRest]);
+
+  const handleAccept = useCallback(
+    (item: HelpRequest) => {
+      if (!user || !item.id) {
+        showAlert('Error', 'Please login again.');
+        return;
+      }
+
+      if (item.userId === user.uid) {
+        showAlert('Not Allowed', 'You cannot accept your own help request.');
+        return;
+      }
+
+      if (item.status !== 'OPEN') {
+        showAlert('Unavailable', 'This request is no longer open.');
+        return;
+      }
+
+      showConfirm(
+        'Accept Help Request',
+        `Do you want to help with "${item.title}"?`,
+        async () => {
+          try {
+            setAcceptingId(item.id!);
+
+            await acceptRequest(
+              item.id!,
+              user.uid,
+              user.displayName || user.email || 'Helper'
+            );
+
+            await loadRequestsViaRest();
+
+            showConfirm(
+              'Request Accepted!',
+              'Would you like to view the owner’s contact details and chat now?',
+              () => {
+                router.push({
+                  pathname: '/contact-details',
+                  params: { id: item.id! },
+                });
+              },
+              'View Contact'
+            );
+          } catch (err: any) {
+            showAlert(
+              'Accept Failed',
+              err?.message || 'Unable to accept this request.'
+            );
+          } finally {
+            setAcceptingId(null);
+          }
+        },
+        'Accept Help'
+      );
+    },
+    [loadRequestsViaRest, user]
+  );
+
+  const handlePressPost = useCallback(
+    (item: HelpRequest) => {
+      if (!item.id) return;
+
+      if (user && item.userId === user.uid) {
+        if (item.status === 'OPEN') {
+          router.push({
+            pathname: '/edit-request',
+            params: { id: item.id },
+          });
+        } else {
+          router.push({
+            pathname: '/contact-details',
+            params: { id: item.id },
+          });
+        }
+        return;
+      }
+
+      if (user && item.acceptedBy === user.uid) {
+        router.push({
+          pathname: '/contact-details',
+          params: { id: item.id },
+        });
+        return;
+      }
+
+      if (item.status === 'OPEN') {
+        handleAccept(item);
+      }
+    },
+    [handleAccept, user]
+  );
+
+  const handleNotificationPress = useCallback(() => {
+    router.push('/notifications');
+  }, []);
 
   if (!authLoading && !user) {
     return <Redirect href="/" />;
   }
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    void loadRequests();
-  };
+  const displayName = user?.displayName || user?.email || 'NeedMate User';
+  const userInitials = getInitials(displayName);
 
-  const handleAccept = (item: HelpRequest) => {
-    if (!user || !item.id) {
-      showAlert('Error', 'Please login again.');
-      return;
-    }
-
-    if (item.userId === user.uid) {
-      showAlert('Not Allowed', 'You cannot accept your own help request.');
-      return;
-    }
-
-    showConfirm(
-      'Accept Request',
-      `Do you want to accept "${item.title}"?`,
-      async () => {
-        try {
-          setAcceptingId(item.id!);
-
-          await acceptRequest(
-            item.id!,
-            user.uid,
-            user.displayName || user.email || 'Helper'
-          );
-
-          await loadRequests();
-
-          showConfirm(
-            'Request Accepted!',
-            'Would you like to view the owner’s contact details and chat now?',
-            () => {
-              router.push({
-                pathname: '/contact-details',
-                params: { id: item.id! },
-              });
-            },
-            'View Contact'
-          );
-        } catch (error: any) {
-          showAlert(
-            'Accept Failed',
-            error?.message || 'Unable to accept this request.'
-          );
-        } finally {
-          setAcceptingId(null);
-        }
-      },
-      'Accept'
-    );
-  };
-
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[
-          styles.headerBar,
-          { backgroundColor: colors.surface, borderBottomColor: colors.border },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.headerIconBtn}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-          Explore Requests
-        </Text>
-        <TouchableOpacity
-          onPress={() => setShowSearch((prev) => !prev)}
-          style={styles.headerIconBtn}
-          accessibilityLabel="Toggle search"
-        >
-          <Ionicons
-            name={showSearch ? 'close' : 'search'}
-            size={22}
-            color={colors.textPrimary}
-          />
-        </TouchableOpacity>
-      </View>
-
+  const renderFeedHeader = () => (
+    <View style={styles.feedHeaderWrapper}>
+      {/* Optional Search Input */}
       {showSearch && (
         <View
           style={[
@@ -179,14 +265,10 @@ export default function AvailableRequestsScreen() {
             { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <Ionicons
-            name="search"
-            size={18}
-            color={colors.textSecondary}
-          />
+          <Ionicons name="search" size={18} color={colors.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: colors.textPrimary }]}
-            placeholder="Search help requests..."
+            placeholder="Search requests, locations, or people..."
             placeholderTextColor={colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -204,7 +286,102 @@ export default function AvailableRequestsScreen() {
         </View>
       )}
 
-      {/* Community Category Filter Chips */}
+      {/* Facebook-style Create Request Composer Card */}
+      <View
+        style={[
+          styles.composerCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            shadowColor: isDark ? '#000000' : '#092B4C',
+          },
+        ]}
+      >
+        <View style={styles.composerTopRow}>
+          <TouchableOpacity
+            onPress={() => router.push('/profile')}
+            activeOpacity={0.8}
+          >
+            <UserAvatar
+              name={user?.displayName || user?.email || 'NeedMate User'}
+              photoUrl={profilePhotoUrl}
+              size={40}
+              backgroundColor={colors.secondary}
+              textColor="#FFFFFF"
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.composerPromptPill,
+              {
+                backgroundColor: isDark
+                  ? colors.surfaceMuted
+                  : colors.background,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={() => router.push('/create-request')}
+            activeOpacity={0.85}
+          >
+            <Text
+              style={[
+                styles.composerPromptText,
+                { color: colors.textSecondary },
+              ]}
+              numberOfLines={1}
+            >
+              What help do you need today?
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={[styles.composerDivider, { backgroundColor: colors.border }]}
+        />
+
+        <View style={styles.composerActionsRow}>
+          <TouchableOpacity
+            style={[
+              styles.createRequestBtn,
+              { backgroundColor: colors.primary },
+            ]}
+            onPress={() => router.push('/create-request')}
+            activeOpacity={0.88}
+          >
+            <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
+            <Text style={styles.createRequestBtnText}>Create Request</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.secondaryQuickBtn,
+              {
+                backgroundColor: colors.secondarySoft,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={() => router.push('/accepted-requests')}
+            activeOpacity={0.85}
+          >
+            <Ionicons
+              name="checkmark-done-outline"
+              size={17}
+              color={isDark ? colors.textPrimary : colors.secondary}
+            />
+            <Text
+              style={[
+                styles.secondaryQuickBtnText,
+                { color: isDark ? colors.textPrimary : colors.secondary },
+              ]}
+            >
+              Accepted
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Horizontal Category Filter Chips */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -224,6 +401,7 @@ export default function AvailableRequestsScreen() {
                 },
               ]}
               onPress={() => setSelectedCategory(cat)}
+              activeOpacity={0.85}
             >
               <Text
                 style={[
@@ -238,51 +416,210 @@ export default function AvailableRequestsScreen() {
         })}
       </ScrollView>
 
-      {authLoading || loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-            Loading requests...
-          </Text>
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.list}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={[colors.primary]}
-            />
-          }
-          showsVerticalScrollIndicator={false}
+      {/* Error Banner */}
+      {error && (
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              backgroundColor: colors.dangerSoft,
+              borderColor: colors.danger,
+            },
+          ]}
         >
-          <Text style={[styles.count, { color: colors.primary }]}>
-            {filteredRequests.length} Open Request(s)
+          <Ionicons name="alert-circle-outline" size={18} color={colors.danger} />
+          <Text style={[styles.errorBannerText, { color: colors.danger }]}>
+            {error}
           </Text>
+          <TouchableOpacity onPress={handleRefresh}>
+            <Text style={[styles.retryText, { color: colors.primary }]}>
+              Retry
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
-          {error && (
+      {/* Feed Section Count */}
+      <View style={styles.feedSectionHeader}>
+        <Text style={[styles.feedSectionTitle, { color: colors.textPrimary }]}>
+          Community Feed
+        </Text>
+        <Text style={[styles.countBadge, { color: colors.primary }]}>
+          {filteredRequests.length} Open
+        </Text>
+      </View>
+    </View>
+  );
+
+  const renderSkeleton = () => (
+    <View style={styles.skeletonContainer}>
+      {[0, 1, 2].map((index) => (
+        <View
+          key={index}
+          style={[
+            styles.skeletonCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.skeletonHeader}>
             <View
               style={[
-                styles.errorBanner,
-                {
-                  backgroundColor: colors.dangerSoft,
-                  borderColor: colors.danger,
-                },
+                styles.skeletonAvatar,
+                { backgroundColor: colors.border },
               ]}
-            >
-              <Text style={[styles.errorBannerText, { color: colors.danger }]}>
-                {error}
-              </Text>
-              <TouchableOpacity onPress={handleRefresh}>
-                <Text style={[styles.retryText, { color: colors.primary }]}>
-                  Retry
-                </Text>
-              </TouchableOpacity>
+            />
+            <View style={styles.skeletonLines}>
+              <View
+                style={[
+                  styles.skeletonLineShort,
+                  { backgroundColor: colors.border },
+                ]}
+              />
+              <View
+                style={[
+                  styles.skeletonLineTiny,
+                  { backgroundColor: colors.border },
+                ]}
+              />
             </View>
-          )}
+          </View>
+          <View
+            style={[
+              styles.skeletonLineFull,
+              { backgroundColor: colors.border },
+            ]}
+          />
+          <View
+            style={[
+              styles.skeletonLineMedium,
+              { backgroundColor: colors.border },
+            ]}
+          />
+          <View
+            style={[styles.skeletonBtn, { backgroundColor: colors.border }]}
+          />
+        </View>
+      ))}
+    </View>
+  );
 
-          {filteredRequests.length === 0 ? (
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Social App Header */}
+      <View
+        style={[
+          styles.headerBar,
+          {
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <View style={styles.brandRow}>
+          <View
+            style={[
+              styles.brandBadge,
+              { backgroundColor: colors.secondary },
+            ]}
+          >
+            <FontAwesome5
+              name="hands-helping"
+              size={16}
+              color={colors.primary}
+            />
+          </View>
+          <Text style={styles.brandText}>
+            <Text
+              style={{
+                color: isDark ? colors.textPrimary : colors.secondary,
+              }}
+            >
+              Need
+            </Text>
+            <Text style={{ color: colors.primary }}>Mate</Text>
+          </Text>
+        </View>
+
+        <View style={styles.headerRightActions}>
+          <TouchableOpacity
+            onPress={() => setShowSearch((prev) => !prev)}
+            style={[
+              styles.headerActionCircle,
+              { backgroundColor: colors.secondarySoft },
+            ]}
+            accessibilityLabel="Toggle search"
+          >
+            <Ionicons
+              name={showSearch ? 'close' : 'search'}
+              size={20}
+              color={isDark ? colors.textPrimary : colors.secondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleNotificationPress}
+            style={[
+              styles.headerActionCircle,
+              { backgroundColor: colors.secondarySoft },
+            ]}
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons
+              name="notifications-outline"
+              size={20}
+              color={isDark ? colors.textPrimary : colors.secondary}
+            />
+            {unreadCount > 0 && (
+              <View
+                style={[styles.bellBadge, { backgroundColor: colors.danger }]}
+              >
+                <Text style={styles.bellBadgeText}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => router.push('/profile')}
+            accessibilityLabel="Open profile"
+          >
+            <UserAvatar
+              name={user?.displayName || user?.email || 'NeedMate User'}
+              photoUrl={profilePhotoUrl}
+              size={38}
+              backgroundColor={colors.primary}
+              textColor="#FFFFFF"
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {authLoading || loading ? (
+        <ScrollView
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {renderFeedHeader()}
+          {renderSkeleton()}
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={filteredRequests}
+          keyExtractor={(item, index) =>
+            item.id || `${item.userId}-${item.createdAt}-${index}`
+          }
+          renderItem={({ item }) => (
+            <RequestCard
+              item={item}
+              currentUserId={user?.uid}
+              isAccepting={acceptingId === item.id}
+              onPressPost={handlePressPost}
+              onAcceptHelp={handleAccept}
+            />
+          )}
+          ListHeaderComponent={renderFeedHeader}
+          ListEmptyComponent={
             <View
               style={[
                 styles.emptyCard,
@@ -296,13 +633,15 @@ export default function AvailableRequestsScreen() {
                 ]}
               >
                 <Ionicons
-                  name="mail-open-outline"
+                  name="newspaper-outline"
                   size={34}
                   color={colors.primary}
                 />
               </View>
               <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-                No Requests Available
+                {selectedCategory === 'ALL' && !searchQuery.trim()
+                  ? 'No Requests in Feed Yet'
+                  : 'No Matching Requests'}
               </Text>
               <Text
                 style={[
@@ -310,158 +649,44 @@ export default function AvailableRequestsScreen() {
                   { color: colors.textSecondary },
                 ]}
               >
-                There are no open requests right now. Check again later!
+                {selectedCategory === 'ALL' && !searchQuery.trim()
+                  ? 'Be the first in your community to post a help request or pull down to refresh.'
+                  : 'Try another category or clear your search filter to see more requests.'}
               </Text>
-            </View>
-          ) : (
-            filteredRequests.map((item) => (
-              <View
-                key={item.id}
-                style={[
-                  styles.requestCard,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                  },
-                ]}
+              <TouchableOpacity
+                style={[styles.emptyCta, { backgroundColor: colors.primary }]}
+                onPress={() => {
+                  if (selectedCategory !== 'ALL' || searchQuery.trim()) {
+                    setSelectedCategory('ALL');
+                    setSearchQuery('');
+                  } else {
+                    router.push('/create-request');
+                  }
+                }}
               >
-                <View style={styles.cardTop}>
-                  <Text
-                    style={[
-                      styles.category,
-                      {
-                        color: colors.primary,
-                        backgroundColor: colors.primarySoft,
-                      },
-                    ]}
-                  >
-                    {item.category}
-                  </Text>
-                  <View style={styles.statusRow}>
-                    <Ionicons name="ellipse" size={8} color={colors.success} />
-                    <Text style={[styles.status, { color: colors.success }]}>
-                      OPEN
-                    </Text>
-                  </View>
-                </View>
-
-                <Text
-                  style={[styles.requestTitle, { color: colors.textPrimary }]}
-                >
-                  {item.title}
+                <Text style={styles.emptyCtaText}>
+                  {selectedCategory !== 'ALL' || searchQuery.trim()
+                    ? 'Show All Requests'
+                    : 'Create Request'}
                 </Text>
-
-                <Text
-                  style={[styles.description, { color: colors.textSecondary }]}
-                >
-                  {item.description}
-                </Text>
-
-                <View
-                  style={[
-                    styles.metaBox,
-                    { backgroundColor: colors.background },
-                  ]}
-                >
-                  <View style={styles.infoRow}>
-                    <View style={styles.infoLabelRow}>
-                      <Ionicons
-                        name="location-outline"
-                        size={15}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.infoLabel,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        Location
-                      </Text>
-                    </View>
-                    <Text
-                      style={[styles.infoValue, { color: colors.textPrimary }]}
-                    >
-                      {item.location}
-                    </Text>
-                  </View>
-
-                  <View style={styles.infoRow}>
-                    <View style={styles.infoLabelRow}>
-                      <Ionicons
-                        name="calendar-outline"
-                        size={15}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.infoLabel,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        Needed
-                      </Text>
-                    </View>
-                    <Text
-                      style={[styles.infoValue, { color: colors.textPrimary }]}
-                    >
-                      {item.neededDate}
-                    </Text>
-                  </View>
-
-                  <View style={styles.infoRow}>
-                    <View style={styles.infoLabelRow}>
-                      <Ionicons
-                        name="person-outline"
-                        size={15}
-                        color={colors.primary}
-                      />
-                      <Text
-                        style={[
-                          styles.infoLabel,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        Posted By
-                      </Text>
-                    </View>
-                    <Text
-                      style={[styles.infoValue, { color: colors.textPrimary }]}
-                    >
-                      {item.userName}
-                    </Text>
-                  </View>
-                </View>
-
-                {item.userId === user?.uid ? (
-                  <Text
-                    style={[styles.ownRequest, { color: colors.textSecondary }]}
-                  >
-                    This is your own request
-                  </Text>
-                ) : (
-                  <TouchableOpacity
-                    style={[
-                      styles.acceptButton,
-                      { backgroundColor: colors.success },
-                      acceptingId === item.id && styles.disabledButton,
-                    ]}
-                    disabled={acceptingId === item.id}
-                    onPress={() => handleAccept(item)}
-                  >
-                    {acceptingId === item.id ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.acceptButtonText}>
-                        Accept Request
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))
-          )}
-        </ScrollView>
+              </TouchableOpacity>
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={6}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+        />
       )}
 
       <BottomNavBar activeTab="explore" />
@@ -474,34 +699,88 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerBar: {
-    paddingTop: 52,
-    paddingBottom: 14,
-    paddingHorizontal: 18,
+    paddingTop: Platform.OS === 'web' ? 16 : 50,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
   },
-  headerIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  brandBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: {
-    fontSize: 18,
+  brandText: {
+    fontSize: 22,
     fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerActionCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 17,
+    height: 17,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  headerAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  listContent: {
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 24,
+  },
+  feedHeaderWrapper: {
+    marginBottom: 4,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 20,
-    marginTop: 12,
+    marginBottom: 12,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 22,
     borderWidth: 1,
   },
   searchInput: {
@@ -509,15 +788,89 @@ const styles = StyleSheet.create({
     fontSize: 14,
     paddingVertical: 4,
   },
+  composerCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 12,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  composerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  composerAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  composerAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  composerPromptPill: {
+    flex: 1,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  composerPromptText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  composerDivider: {
+    height: 1,
+    marginVertical: 12,
+  },
+  composerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  createRequestBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  createRequestBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  secondaryQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  secondaryQuickBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   filterScroll: {
     flexGrow: 0,
+    marginBottom: 12,
   },
   filterRow: {
     flexDirection: 'row',
     gap: 8,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 6,
+    paddingVertical: 2,
   },
   filterChip: {
     paddingVertical: 8,
@@ -530,16 +883,100 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  statusRow: {
+  feedSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingHorizontal: 2,
   },
-  infoLabelRow: {
+  feedSectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  countBadge: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  errorBanner: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+  },
+  errorBannerText: {
     flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  retryText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  skeletonContainer: {
+    gap: 12,
+  },
+  skeletonCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  skeletonHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  skeletonAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    opacity: 0.45,
+  },
+  skeletonLines: {
+    flex: 1,
+    gap: 6,
+  },
+  skeletonLineShort: {
+    width: '45%',
+    height: 12,
+    borderRadius: 6,
+    opacity: 0.45,
+  },
+  skeletonLineTiny: {
+    width: '28%',
+    height: 10,
+    borderRadius: 5,
+    opacity: 0.35,
+  },
+  skeletonLineFull: {
+    width: '90%',
+    height: 14,
+    borderRadius: 7,
+    opacity: 0.45,
+  },
+  skeletonLineMedium: {
+    width: '72%',
+    height: 12,
+    borderRadius: 6,
+    opacity: 0.35,
+  },
+  skeletonBtn: {
+    width: '100%',
+    height: 40,
+    borderRadius: 12,
+    marginTop: 4,
+    opacity: 0.35,
+  },
+  emptyCard: {
+    padding: 28,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    marginTop: 8,
   },
   emptyIconCircle: {
     width: 68,
@@ -549,135 +986,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 12,
   },
-  list: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 24,
-  },
-  count: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    marginTop: 12,
-  },
-  requestCard: {
-    padding: 18,
-    borderRadius: 20,
-    borderWidth: 1,
-    marginBottom: 14,
-    elevation: 3,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  category: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-    fontWeight: '700',
-    fontSize: 12,
-  },
-  status: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  requestTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginBottom: 6,
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 12,
-  },
-  metaBox: {
-    borderRadius: 14,
-    padding: 12,
-    gap: 8,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  infoLabel: {
-    fontSize: 13,
-    flex: 1,
-  },
-  infoValue: {
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-    textAlign: 'right',
-  },
-  acceptButton: {
-    padding: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-    marginTop: 14,
-  },
-  acceptButtonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  ownRequest: {
-    textAlign: 'center',
-    marginTop: 14,
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  emptyCard: {
-    padding: 30,
-    borderRadius: 20,
-    borderWidth: 1,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-  emptyIcon: {
-    fontSize: 42,
-    marginBottom: 12,
-  },
   emptyTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
   },
   emptyDescription: {
     textAlign: 'center',
     lineHeight: 20,
     marginTop: 8,
+    marginBottom: 16,
   },
-  errorBanner: {
-    borderWidth: 1,
+  emptyCta: {
+    paddingHorizontal: 20,
+    paddingVertical: 11,
     borderRadius: 12,
-    padding: 12,
-    marginBottom: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
   },
-  errorBannerText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  retryText: {
-    fontSize: 13,
+  emptyCtaText: {
+    color: '#FFFFFF',
+    fontSize: 14,
     fontWeight: '700',
   },
 });

@@ -3,6 +3,7 @@ export interface User {
   name: string;
   email: string;
   phone?: string;
+  photoUrl?: string;
   createdAt?: string;
   updatedAt?: string;
 }
