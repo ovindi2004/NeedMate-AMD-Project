@@ -5,18 +5,22 @@ import {
   Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import * as Location from 'expo-location';
+import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
+import { CustomButton } from '@/components/CustomButton';
 import { LocationMapView } from '@/components/LocationMapView';
 import type {
   LocationMapViewHandle,
   MapCoordinate,
 } from '@/components/LocationMapView.types';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import { showAlert } from '@/utils/alert';
 import {
   formatCoordinates,
@@ -38,6 +42,7 @@ const parseParamNumber = (value?: string | string[]): number | null => {
 
 export default function LocationPickerScreen() {
   const { user, loading: authLoading } = useAuth();
+  const { colors } = useNeedMateTheme();
   const params = useLocalSearchParams<{
     lat?: string;
     lng?: string;
@@ -73,6 +78,8 @@ export default function LocationPickerScreen() {
   const mapRef = useRef<LocationMapViewHandle | null>(null);
   const geocodeSeqRef = useRef(0);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
   const [markerCoordinate, setMarkerCoordinate] =
     useState<MapCoordinate>(initialCoordinate);
   const [selectedAddress, setSelectedAddress] = useState<string>(
@@ -215,7 +222,6 @@ export default function LocationPickerScreen() {
 
     const initLocation = async () => {
       if (hasInitialCoordinates) {
-        // Still check foreground permission quietly so Android reverse geocoding works on drag/tap.
         const perm = await Location.getForegroundPermissionsAsync();
         if (perm.status === 'granted') {
           setHasPermission(true);
@@ -244,6 +250,51 @@ export default function LocationPickerScreen() {
     return <Redirect href="/" />;
   }
 
+  const handleSearchLocation = async () => {
+    const query = searchQuery.trim();
+    if (!query || searching) return;
+
+    try {
+      setSearching(true);
+      setStatusError(null);
+
+      if (Platform.OS === 'android') {
+        const perm = await Location.requestForegroundPermissionsAsync();
+        if (!perm.granted) {
+          showAlert(
+            'Permission Required',
+            'Location permission is required on Android to search addresses.'
+          );
+          return;
+        }
+      }
+
+      const results = await Location.geocodeAsync(query);
+      if (!results.length) {
+        showAlert(
+          'Not Found',
+          'Could not find that location. Try a more specific address or tap on the map.'
+        );
+        return;
+      }
+
+      const nextCoord: MapCoordinate = {
+        latitude: results[0].latitude,
+        longitude: results[0].longitude,
+      };
+      setMarkerCoordinate(nextCoord);
+      mapRef.current?.animateToCoordinate(nextCoord);
+      await reverseGeocodeCoordinate(nextCoord);
+    } catch {
+      showAlert(
+        'Search Unavailable',
+        'Address search is unavailable right now. Tap the map or drag the pin instead.'
+      );
+    } finally {
+      setSearching(false);
+    }
+  };
+
   const handleSelectCoordinate = (coordinate: MapCoordinate) => {
     setMarkerCoordinate(coordinate);
     void reverseGeocodeCoordinate(coordinate);
@@ -263,29 +314,77 @@ export default function LocationPickerScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backButton}>← Back</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[
+          styles.headerBar,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backBtn}
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.logo}>NeedMate</Text>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          Choose Location
+        </Text>
+        <View style={{ width: 40 }} />
       </View>
 
-      <View style={styles.titleBlock}>
-        <Text style={styles.title}>Choose Location 📍</Text>
-        <Text style={styles.subtitle}>
-          Tap anywhere on the map or drag the pin to pick your location.
-        </Text>
+      {/* Search Location Bar */}
+      <View
+        style={[
+          styles.searchRow,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <Ionicons
+          name="search"
+          size={18}
+          color={colors.textSecondary}
+          style={styles.searchIcon}
+        />
+        <TextInput
+          style={[styles.searchInput, { color: colors.textPrimary }]}
+          placeholder="Search location..."
+          placeholderTextColor={colors.textSecondary}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+          onSubmitEditing={() => void handleSearchLocation()}
+        />
+        <TouchableOpacity
+          style={[styles.searchBtn, { backgroundColor: colors.primary }]}
+          onPress={() => void handleSearchLocation()}
+          disabled={searching}
+        >
+          {searching ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Text style={styles.searchBtnText}>Search</Text>
+          )}
+        </TouchableOpacity>
       </View>
 
       {(statusError || permissionDenied || gpsDisabled) && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>
+        <View
+          style={[
+            styles.errorBanner,
+            { backgroundColor: colors.warningSoft, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.errorText, { color: colors.textPrimary }]}>
             {statusError || 'Unable to access device location.'}
           </Text>
           {permissionDenied && !canAskAgain && Platform.OS !== 'web' && (
             <TouchableOpacity
-              style={styles.settingsButton}
+              style={[
+                styles.settingsButton,
+                { backgroundColor: colors.primary },
+              ]}
               onPress={() => void Linking.openSettings()}
             >
               <Text style={styles.settingsButtonText}>Open Settings</Text>
@@ -294,7 +393,7 @@ export default function LocationPickerScreen() {
         </View>
       )}
 
-      <View style={styles.mapWrapper}>
+      <View style={[styles.mapWrapper, { borderColor: colors.border }]}>
         <LocationMapView
           ref={mapRef}
           initialRegion={{
@@ -307,26 +406,69 @@ export default function LocationPickerScreen() {
           onSelectCoordinate={handleSelectCoordinate}
           showsUserLocation={hasPermission}
         />
+        <TouchableOpacity
+          style={[
+            styles.floatingLocateBtn,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+            locating && styles.disabledButton,
+          ]}
+          onPress={() => void locateCurrentPosition(true)}
+          disabled={locating}
+          accessibilityLabel="Use my current location"
+        >
+          {locating ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <Ionicons name="locate" size={22} color={colors.secondary} />
+          )}
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.bottomCard}>
-        <Text style={styles.addressLabel}>Selected Address</Text>
+      <View
+        style={[
+          styles.bottomCard,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.statusRow}>
+          <View style={styles.selectedLabelRow}>
+            <Ionicons name="location" size={16} color={colors.primary} />
+            <Text style={[styles.addressLabel, { color: colors.textPrimary }]}>
+              Selected Location
+            </Text>
+          </View>
+          <View style={styles.gpsRow}>
+            <Ionicons
+              name={hasPermission ? 'ellipse' : 'ellipse-outline'}
+              size={10}
+              color={hasPermission ? colors.success : colors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.gpsIndicator,
+                { color: hasPermission ? colors.success : colors.textSecondary },
+              ]}
+            >
+              {hasPermission ? 'GPS Ready' : 'Manual Pin'}
+            </Text>
+          </View>
+        </View>
 
         {geocoding ? (
           <View style={styles.addressLoadingRow}>
-            <ActivityIndicator size="small" color="#5146E5" />
-            <Text style={styles.addressLoadingText}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
               Fetching readable address...
             </Text>
           </View>
         ) : (
-          <Text style={styles.addressText}>
+          <Text style={[styles.addressText, { color: colors.textPrimary }]}>
             {selectedAddress ||
               'Tap the map or use your current location to select an address.'}
           </Text>
         )}
 
-        <Text style={styles.coordsText}>
+        <Text style={[styles.coordsText, { color: colors.textSecondary }]}>
           Coordinates:{' '}
           {formatCoordinates(
             markerCoordinate.latitude,
@@ -334,30 +476,13 @@ export default function LocationPickerScreen() {
           )}
         </Text>
 
-        <TouchableOpacity
-          style={[styles.currentLocationButton, locating && styles.disabledButton]}
-          onPress={() => void locateCurrentPosition(true)}
-          disabled={locating}
-        >
-          {locating ? (
-            <ActivityIndicator color="#5146E5" />
-          ) : (
-            <Text style={styles.currentLocationText}>
-              📍 Use My Current Location
-            </Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.confirmButton,
-            (geocoding || locating) && styles.disabledButton,
-          ]}
+        <CustomButton
+          title="Confirm Location"
           onPress={handleConfirm}
           disabled={geocoding || locating}
-        >
-          <Text style={styles.confirmText}>Confirm Location ✓</Text>
-        </TouchableOpacity>
+          variant="primary"
+          style={styles.confirmBtn}
+        />
       </View>
     </View>
   );
@@ -366,89 +491,138 @@ export default function LocationPickerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
   },
-  header: {
-    paddingHorizontal: 22,
-    paddingTop: 55,
-    paddingBottom: 10,
+  headerBar: {
+    paddingTop: 52,
+    paddingBottom: 14,
+    paddingHorizontal: 18,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
   },
-  backButton: {
-    color: '#5146E5',
-    fontSize: 16,
-    fontWeight: 'bold',
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  logo: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#5146E5',
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
   },
-  titleBlock: {
-    paddingHorizontal: 22,
-    paddingBottom: 12,
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 24,
+    borderWidth: 1,
+    gap: 8,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#20244A',
+  searchIcon: {
+    marginLeft: 2,
   },
-  subtitle: {
+  floatingLocateBtn: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#092B4C',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  selectedLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  gpsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  confirmBtn: {
+    marginTop: 12,
+    borderRadius: 28,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    paddingVertical: 6,
+  },
+  searchBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  searchBtnText: {
+    color: '#FFFFFF',
     fontSize: 13,
-    color: '#777',
-    marginTop: 4,
+    fontWeight: '700',
   },
   errorBanner: {
-    backgroundColor: '#FEF3C7',
-    marginHorizontal: 18,
-    marginBottom: 10,
-    padding: 12,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#FDE68A',
   },
   errorText: {
-    color: '#92400E',
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 17,
   },
   settingsButton: {
     alignSelf: 'flex-start',
     marginTop: 8,
-    backgroundColor: '#5146E5',
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   settingsButtonText: {
     color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   mapWrapper: {
     flex: 1,
-    marginHorizontal: 18,
+    marginHorizontal: 16,
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
-    backgroundColor: '#FFFFFF',
   },
   bottomCard: {
-    backgroundColor: '#FFFFFF',
-    margin: 18,
-    padding: 18,
-    borderRadius: 18,
-    elevation: 3,
+    margin: 16,
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    elevation: 4,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
   },
   addressLabel: {
     fontSize: 12,
-    fontWeight: 'bold',
-    color: '#5146E5',
+    fontWeight: '800',
     textTransform: 'uppercase',
-    marginBottom: 6,
+  },
+  gpsIndicator: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   addressLoadingRow: {
     flexDirection: 'row',
@@ -456,44 +630,25 @@ const styles = StyleSheet.create({
     gap: 8,
     marginVertical: 6,
   },
-  addressLoadingText: {
-    color: '#666',
-    fontSize: 14,
-  },
   addressText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#20244A',
-    lineHeight: 21,
+    fontSize: 14,
+    fontWeight: '700',
+    lineHeight: 20,
   },
   coordsText: {
     fontSize: 12,
-    color: '#777',
-    marginTop: 6,
-    marginBottom: 14,
+    marginTop: 4,
+    marginBottom: 12,
   },
   currentLocationButton: {
-    backgroundColor: '#EEEDFF',
-    padding: 14,
+    padding: 12,
     borderRadius: 12,
     alignItems: 'center',
     marginBottom: 10,
   },
   currentLocationText: {
-    color: '#5146E5',
     fontSize: 14,
-    fontWeight: 'bold',
-  },
-  confirmButton: {
-    backgroundColor: '#5146E5',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  confirmText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   disabledButton: {
     opacity: 0.6,

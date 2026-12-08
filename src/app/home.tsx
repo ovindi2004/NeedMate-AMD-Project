@@ -1,47 +1,73 @@
-
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  View,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
+  View,
 } from 'react-native';
-
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
+
+import { BottomNavBar } from '@/components/BottomNavBar';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
   getUserProfile,
   isValidPhoneNumber,
-  logoutUser,
   upsertUserPhone,
 } from '@/services/authService';
+import { getAcceptedRequests, getMyRequests } from '@/services/requestService';
 import { showAlert } from '@/utils/alert';
+
+const getInitials = (name?: string | null): string => {
+  const clean = (name || 'NM').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+};
 
 export default function HomeScreen() {
   const { user, loading } = useAuth();
+  const { colors } = useNeedMateTheme();
+
   const [missingPhone, setMissingPhone] = useState(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
+  const [myCount, setMyCount] = useState(0);
+  const [acceptedCount, setAcceptedCount] = useState(0);
+  const [activeUpdatesCount, setActiveUpdatesCount] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
       if (loading || !user) return;
 
       let active = true;
-      const checkProfilePhone = async () => {
+      const loadDashboard = async () => {
         try {
-          const profile = await getUserProfile(user.uid);
+          const [profile, myReqs, acceptedReqs] = await Promise.all([
+            getUserProfile(user.uid).catch(() => null),
+            getMyRequests(user.uid).catch(() => []),
+            getAcceptedRequests(user.uid).catch(() => []),
+          ]);
           if (!active) return;
           setMissingPhone(!profile?.phone?.trim());
+          setMyCount(myReqs.length);
+          setAcceptedCount(acceptedReqs.length);
+          const inProgress =
+            myReqs.filter((r) => r.status === 'ACCEPTED').length +
+            acceptedReqs.filter((r) => r.status === 'ACCEPTED').length;
+          setActiveUpdatesCount(inProgress);
         } catch {
-          // Do not block Home screen if profile check fails offline.
+          // Keep dashboard usable even if background stats fail.
         }
       };
 
-      void checkProfilePhone();
+      void loadDashboard();
       return () => {
         active = false;
       };
@@ -84,337 +110,501 @@ export default function HomeScreen() {
     }
   };
 
-  const handleLogout = async () => {
-    try {
-      await logoutUser();
-      router.replace('/');
-    } catch (error: any) {
-      showAlert('Logout Failed', error?.message || 'Unable to logout.');
-    }
+  const handleNotificationPress = () => {
+    showAlert(
+      'Notifications',
+      activeUpdatesCount > 0
+        ? `You have ${activeUpdatesCount} active accepted request(s) in progress. Open My Requests or Accepted Requests to chat or view contact details.`
+        : 'You are all caught up! No active requests in progress right now.'
+    );
   };
 
+  const displayName = user?.displayName || 'Friend';
+
   return (
-    <ScrollView style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.logo}>NeedMate</Text>
-          <Text style={styles.welcome}>Hello,</Text>
-          <Text style={styles.name}>
-            {user?.displayName || 'Friend'} 👋
-          </Text>
-        </View>
-
-        <TouchableOpacity onPress={handleLogout}>
-          <Text style={styles.logout}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Hero Section */}
-      <View style={styles.hero}>
-        <Text style={styles.heroTitle}>
-          Helping Hands,{'\n'}Stronger Communities.
-        </Text>
-
-        <Text style={styles.heroDescription}>
-          Together, we can make everyday life easier.
-        </Text>
-      </View>
-
-      {missingPhone && (
-        <View style={styles.phoneCard}>
-          <Text style={styles.phoneCardTitle}>
-            📞 Add Your Contact Phone Number
-          </Text>
-          <Text style={styles.phoneCardSubtitle}>
-            Shared privately only with the owner or helper of an accepted
-            request.
-          </Text>
-          <View style={styles.phoneInputRow}>
-            <TextInput
-              style={styles.phoneInput}
-              placeholder="e.g. +94771234567"
-              value={phoneInput}
-              onChangeText={setPhoneInput}
-              keyboardType="phone-pad"
-            />
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Deep Navy Header */}
+        <View
+          style={[
+            styles.headerContainer,
+            { backgroundColor: colors.headerBackground },
+          ]}
+        >
+          <View style={styles.headerTopRow}>
             <TouchableOpacity
-              style={styles.phoneSaveButton}
-              onPress={() => void handleSavePhone()}
-              disabled={savingPhone}
+              style={styles.userRow}
+              onPress={() => router.push('/profile')}
+              activeOpacity={0.8}
             >
-              {savingPhone ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.phoneSaveText}>Save</Text>
+              <View
+                style={[styles.avatarCircle, { backgroundColor: colors.primary }]}
+              >
+                <Text style={styles.avatarText}>{getInitials(displayName)}</Text>
+              </View>
+              <View style={styles.greetingCol}>
+                <Text style={styles.greetingName} numberOfLines={1}>
+                  Hello, {displayName}!
+                </Text>
+                <Text style={styles.headerSubtitle}>
+                  Let&apos;s make our community more helpful together.
+                </Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.bellButton}
+              onPress={handleNotificationPress}
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications" size={22} color="#FFFFFF" />
+              {activeUpdatesCount > 0 && (
+                <View
+                  style={[styles.bellBadge, { backgroundColor: colors.danger }]}
+                >
+                  <Text style={styles.bellBadgeText}>
+                    {activeUpdatesCount}
+                  </Text>
+                </View>
               )}
             </TouchableOpacity>
           </View>
         </View>
-      )}
 
-      <Text style={styles.sectionTitle}>
-        What do you need today?
-      </Text>
+        {/* Overlapping 2-Column Quick Action Cards */}
+        <View style={styles.quickActionRow}>
+          <TouchableOpacity
+            style={[styles.quickCard, { backgroundColor: colors.primary }]}
+            onPress={() => router.push('/create-request')}
+            activeOpacity={0.88}
+          >
+            <View style={styles.quickIconWrap}>
+              <Ionicons name="add-circle" size={38} color="#FFFFFF" />
+            </View>
+            <Text style={styles.quickCardTitle}>Create{'\n'}Request</Text>
+          </TouchableOpacity>
 
-      {/* Create Request */}
-      <TouchableOpacity
-        style={styles.primaryCard}
-        onPress={() => router.push('/create-request')}
-      >
-        <Text style={styles.cardIcon}>🙋</Text>
+          <TouchableOpacity
+            style={[
+              styles.quickCard,
+              { backgroundColor: colors.secondary },
+            ]}
+            onPress={() => router.push('/available-requests')}
+            activeOpacity={0.88}
+          >
+            <View style={styles.quickIconWrap}>
+              <Ionicons name="search" size={34} color="#FFFFFF" />
+            </View>
+            <Text style={styles.quickCardTitle}>Explore{'\n'}Requests</Text>
+          </TouchableOpacity>
+        </View>
 
-        <Text style={styles.cardTitle}>I Need Help</Text>
+        {missingPhone && (
+          <View
+            style={[
+              styles.phoneCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.phoneTitleRow}>
+              <Ionicons name="call-outline" size={18} color={colors.primary} />
+              <Text
+                style={[styles.phoneCardTitle, { color: colors.textPrimary }]}
+              >
+                Add Your Contact Phone Number
+              </Text>
+            </View>
+            <Text
+              style={[styles.phoneCardSubtitle, { color: colors.textSecondary }]}
+            >
+              Shared privately only with the owner or helper of an accepted
+              request.
+            </Text>
+            <View style={styles.phoneInputRow}>
+              <TextInput
+                style={[
+                  styles.phoneInput,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                placeholder="e.g. +94771234567"
+                placeholderTextColor={colors.textSecondary}
+                value={phoneInput}
+                onChangeText={setPhoneInput}
+                keyboardType="phone-pad"
+              />
+              <TouchableOpacity
+                style={[
+                  styles.phoneSaveButton,
+                  { backgroundColor: colors.primary },
+                ]}
+                onPress={() => void handleSavePhone()}
+                disabled={savingPhone}
+              >
+                {savingPhone ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.phoneSaveText}>Save</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
-        <Text style={styles.cardDescription}>
-          Create a request and find someone who can help you.
-        </Text>
+        {/* Your Activity Header */}
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+            Your Activity
+          </Text>
+          <TouchableOpacity
+            style={styles.seeAllBtn}
+            onPress={() => router.push('/my-requests')}
+          >
+            <Text style={[styles.seeAllText, { color: colors.primary }]}>
+              See all
+            </Text>
+            <Ionicons
+              name="chevron-forward"
+              size={16}
+              color={colors.primary}
+            />
+          </TouchableOpacity>
+        </View>
 
-        <Text style={styles.cardAction}>
-          Create Request →
-        </Text>
-      </TouchableOpacity>
+        {/* 2-Column Activity Stat Cards */}
+        <View style={styles.statsRow}>
+          <TouchableOpacity
+            style={[
+              styles.statCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={() => router.push('/my-requests')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="paper-plane" size={22} color={colors.primary} />
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              My Requests
+            </Text>
+            <Text style={[styles.statNumber, { color: colors.textPrimary }]}>
+              {myCount}
+            </Text>
+          </TouchableOpacity>
 
-      {/* Available Requests */}
-      <TouchableOpacity
-        style={styles.secondaryCard}
-        onPress={() => router.push('/available-requests')}
-      >
-        <Text style={styles.cardIcon}>🤝</Text>
+          <TouchableOpacity
+            style={[
+              styles.statCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+            onPress={() => router.push('/accepted-requests')}
+            activeOpacity={0.85}
+          >
+            <Ionicons
+              name="checkmark-circle"
+              size={24}
+              color={colors.success}
+            />
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+              Accepted
+            </Text>
+            <Text style={[styles.statNumber, { color: colors.textPrimary }]}>
+              {acceptedCount}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-        <Text style={styles.cardTitle}>I Want to Help</Text>
+        {/* Community Banner Card */}
+        <View
+          style={[
+            styles.promoBanner,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <View style={styles.promoTextCol}>
+            <Text style={[styles.promoBrand, { color: colors.secondary }]}>
+              Need<Text style={{ color: colors.primary }}>Mate</Text>
+            </Text>
+            <Text style={[styles.promoTitle, { color: colors.textPrimary }]}>
+              A helping hand is always near!
+            </Text>
+            <Text style={[styles.promoSubtitle, { color: colors.textSecondary }]}>
+              Post a help request and connect with people in your community.
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.promoIconCircle,
+              { backgroundColor: colors.primarySoft },
+            ]}
+          >
+            <FontAwesome5
+              name="hands-helping"
+              size={28}
+              color={colors.primary}
+            />
+          </View>
+        </View>
+      </ScrollView>
 
-        <Text style={styles.cardDescription}>
-          Explore requests and support people in your community.
-        </Text>
-
-        <Text style={styles.secondaryAction}>
-          Explore Requests →
-        </Text>
-      </TouchableOpacity>
-
-      {/* My Requests */}
-      <TouchableOpacity
-        style={styles.secondaryCard}
-        onPress={() => router.push('/my-requests')}
-      >
-        <Text style={styles.cardIcon}>📋</Text>
-
-        <Text style={styles.cardTitle}>My Requests</Text>
-
-        <Text style={styles.cardDescription}>
-          View and manage the help requests you have created.
-        </Text>
-
-        <Text style={styles.secondaryAction}>
-          View My Requests →
-        </Text>
-      </TouchableOpacity>
-
-      {/* Accepted Requests */}
-      <TouchableOpacity
-        style={styles.secondaryCard}
-        onPress={() => router.push('/accepted-requests')}
-      >
-        <Text style={styles.cardIcon}>🙌</Text>
-
-        <Text style={styles.cardTitle}>Accepted Requests</Text>
-
-        <Text style={styles.cardDescription}>
-          View help requests you have accepted to support others.
-        </Text>
-
-        <Text style={styles.secondaryAction}>
-          View Accepted Requests →
-        </Text>
-      </TouchableOpacity>
-
-      {/* Footer */}
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>
-          Small help. Big difference. ❤️
-        </Text>
-      </View>
-    </ScrollView>
+      <BottomNavBar activeTab="home" />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
   },
-
-  header: {
-    padding: 25,
-    paddingTop: 55,
+  scrollContent: {
+    paddingBottom: 24,
+  },
+  headerContainer: {
+    paddingTop: 54,
+    paddingHorizontal: 20,
+    paddingBottom: 56,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
   },
-
-  logo: {
-    fontSize: 25,
-    fontWeight: 'bold',
-    color: '#5146E5',
-    marginBottom: 15,
-  },
-
-  welcome: {
-    fontSize: 16,
-    color: '#777',
-  },
-
-  name: {
-    fontSize: 23,
-    fontWeight: 'bold',
-    color: '#20244A',
-  },
-
-  logout: {
-    color: '#E04B59',
-    fontWeight: 'bold',
-    fontSize: 15,
-  },
-
-  hero: {
-    backgroundColor: '#5146E5',
-    margin: 20,
-    marginTop: 5,
-    padding: 25,
-    borderRadius: 20,
-  },
-
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 25,
-    fontWeight: 'bold',
-    lineHeight: 34,
-  },
-
-  heroDescription: {
-    color: '#E5E3FF',
-    fontSize: 14,
-    marginTop: 12,
-  },
-
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#20244A',
-    marginHorizontal: 25,
-    marginTop: 15,
-    marginBottom: 15,
-  },
-
-  primaryCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    padding: 22,
-    borderRadius: 18,
-    marginBottom: 15,
-    elevation: 3,
-  },
-
-  secondaryCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    padding: 22,
-    borderRadius: 18,
-    marginBottom: 15,
-    elevation: 3,
-  },
-
-  cardIcon: {
-    fontSize: 32,
-    marginBottom: 12,
-  },
-
-  cardTitle: {
-    fontSize: 19,
-    fontWeight: 'bold',
-    color: '#20244A',
-  },
-
-  cardDescription: {
-    color: '#777',
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 8,
-  },
-
-  cardAction: {
-    color: '#5146E5',
-    fontWeight: 'bold',
-    marginTop: 15,
-  },
-
-  secondaryAction: {
-    color: '#159B78',
-    fontWeight: 'bold',
-    marginTop: 15,
-  },
-
-  footer: {
+  userRow: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: 25,
+    gap: 12,
   },
-
-  footerText: {
-    color: '#888',
-    fontSize: 14,
+  avatarCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-
-  phoneCard: {
-    backgroundColor: '#FFFFFF',
-    marginHorizontal: 20,
-    marginBottom: 8,
-    padding: 18,
-    borderRadius: 18,
-    elevation: 2,
+  avatarText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '800',
   },
-
-  phoneCardTitle: {
+  greetingCol: {
+    flex: 1,
+  },
+  greetingName: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  headerSubtitle: {
+    color: '#C8D6E5',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  bellButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    gap: 14,
+    paddingHorizontal: 20,
+    marginTop: -34,
+  },
+  quickCard: {
+    flex: 1,
+    borderRadius: 22,
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    shadowColor: '#092B4C',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  quickIconWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickCardTitle: {
+    color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 21,
   },
-
+  phoneCard: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    padding: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  phoneTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  phoneCardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
   phoneCardSubtitle: {
-    fontSize: 13,
-    color: '#777',
+    fontSize: 12,
     marginTop: 4,
-    marginBottom: 12,
+    lineHeight: 17,
   },
-
   phoneInputRow: {
     flexDirection: 'row',
     gap: 10,
-    alignItems: 'center',
+    marginTop: 12,
   },
-
   phoneInput: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
     borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     fontSize: 14,
   },
-
   phoneSaveButton: {
-    backgroundColor: '#5146E5',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
     borderRadius: 12,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
     alignItems: 'center',
   },
-
   phoneSaveText: {
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 14,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 22,
+    marginBottom: 12,
+    paddingHorizontal: 20,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  seeAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  seeAllText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 14,
+    paddingHorizontal: 20,
+  },
+  statCard: {
+    flex: 1,
+    padding: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    gap: 4,
+    shadowColor: '#092B4C',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  statLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  statNumber: {
+    fontSize: 26,
+    fontWeight: '800',
+  },
+  promoBanner: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    shadowColor: '#092B4C',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  promoTextCol: {
+    flex: 1,
+  },
+  promoBrand: {
+    fontSize: 16,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  promoTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  promoSubtitle: {
+    fontSize: 12,
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  promoIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

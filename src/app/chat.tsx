@@ -4,6 +4,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   StyleSheet,
   Text,
@@ -12,13 +13,18 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
 import { ChatImageMessage } from '@/components/ChatImageMessage';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
+import { isValidPhoneNumber, normalizePhoneNumber } from '@/services/authService';
 import {
   ensureConversation,
+  getRequestContact,
   isAuthorizedForRequestCommunication,
   sendChatMessage,
   sendImageMessage,
@@ -28,6 +34,10 @@ import { getRequestById } from '@/services/requestService';
 import type { ChatMessage } from '@/types/chat';
 import type { HelpRequest } from '@/types/request';
 import { showAlert } from '@/utils/alert';
+import {
+  formatCoordinates,
+  formatReadableAddress,
+} from '@/utils/locationSelection';
 
 const formatMessageTime = (isoString: string): string => {
   const date = new Date(isoString);
@@ -37,12 +47,22 @@ const formatMessageTime = (isoString: string): string => {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
+const getInitials = (name?: string | null): string => {
+  const clean = (name || 'NM').trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+};
+
 export default function ChatScreen() {
   const { id, requestId: requestIdParam } = useLocalSearchParams<{
     id?: string;
     requestId?: string;
   }>();
   const { user, loading: authLoading } = useAuth();
+  const { colors } = useNeedMateTheme();
 
   const rawId = id ?? requestIdParam;
   const requestId = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -53,6 +73,7 @@ export default function ChatScreen() {
   const [messageText, setMessageText] = useState('');
   const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
   const [pickingImage, setPickingImage] = useState(false);
+  const [sharingLocation, setSharingLocation] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -161,12 +182,54 @@ export default function ChatScreen() {
     ? request?.acceptedByName || 'Accepted Helper'
     : request?.userName || 'Request Owner';
 
+  const handleCallParticipant = async () => {
+    if (!request?.id) return;
+    try {
+      const contact = await getRequestContact(request.id);
+      const phone = isOwner
+        ? contact?.helperPhone?.trim() || ''
+        : contact?.ownerPhone?.trim() || '';
+
+      if (!phone) {
+        showAlert(
+          'Phone Unavailable',
+          `${otherName} has not added a phone number yet.`
+        );
+        return;
+      }
+
+      const cleaned = normalizePhoneNumber(phone);
+      if (!isValidPhoneNumber(cleaned)) {
+        showAlert('Invalid Phone', `Cannot dial ${phone}.`);
+        return;
+      }
+
+      const telUrl = `tel:${cleaned}`;
+      const supported = await Linking.canOpenURL(telUrl);
+      if (!supported) {
+        showAlert('Dialer Unavailable', `Phone number: ${phone}`);
+        return;
+      }
+      await Linking.openURL(telUrl);
+    } catch {
+      showAlert('Call Failed', 'Unable to open phone dialer.');
+    }
+  };
+
+  const handleVideoCallNotice = () => {
+    showAlert(
+      'Video Calling',
+      'Video calling is not enabled in this version. Use the Call button or Chat to coordinate.'
+    );
+  };
+
   const handlePickFromGallery = async () => {
     if (pickingImage || sending) return;
 
     try {
       setPickingImage(true);
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
         showAlert(
@@ -229,6 +292,58 @@ export default function ChatScreen() {
     }
   };
 
+  const handleShareLiveLocation = async () => {
+    if (!user || !requestId || sharingLocation || sending) return;
+
+    try {
+      setSharingLocation(true);
+      if (Platform.OS !== 'web') {
+        const servicesEnabled = await Location.hasServicesEnabledAsync();
+        if (!servicesEnabled) {
+          showAlert(
+            'GPS Disabled',
+            'Please turn on GPS / Location services to share your live location.'
+          );
+          return;
+        }
+      }
+
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        showAlert(
+          'Permission Required',
+          'Location permission is required to share your live location.'
+        );
+        return;
+      }
+
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      const { latitude, longitude } = position.coords;
+      const places = await Location.reverseGeocodeAsync({
+        latitude,
+        longitude,
+      }).catch(() => []);
+      const address = formatReadableAddress(places[0], latitude, longitude);
+
+      await sendChatMessage(
+        requestId,
+        user.uid,
+        user.displayName || user.email || 'NeedMate User',
+        `Live Location: ${address} (${formatCoordinates(latitude, longitude)})`
+      );
+    } catch (error: any) {
+      showAlert(
+        'Location Error',
+        error?.message || 'Unable to share your current location.'
+      );
+    } finally {
+      setSharingLocation(false);
+    }
+  };
+
   const handleSend = async () => {
     const trimmed = messageText.trim();
     if ((!trimmed && !selectedImageUri) || !user || !requestId || sending) {
@@ -268,62 +383,106 @@ export default function ChatScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.headerBackground }]}
+      edges={['top', 'bottom']}
+    >
       <KeyboardAvoidingView
-        style={styles.container}
+        style={[styles.container, { backgroundColor: colors.background }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Header */}
-        <View style={styles.header}>
+        {/* Navy Header */}
+        <View
+          style={[
+            styles.header,
+            { backgroundColor: colors.headerBackground },
+          ]}
+        >
           <TouchableOpacity
             style={styles.backTouch}
             onPress={() => router.back()}
+            accessibilityLabel="Go back"
           >
-            <Text style={styles.backButton}>← Back</Text>
+            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
 
-          <View style={styles.headerCenter}>
+          <View
+            style={[styles.avatarCircle, { backgroundColor: colors.primary }]}
+          >
+            <Text style={styles.avatarText}>{getInitials(otherName)}</Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.headerCenter}
+            onPress={() => {
+              if (request?.id) {
+                router.push({
+                  pathname: '/contact-details',
+                  params: { id: request.id },
+                });
+              }
+            }}
+          >
             <Text style={styles.headerTitle} numberOfLines={1}>
               {request ? otherName : 'NeedMate Chat'}
             </Text>
-            {request && (
+            <View style={styles.onlineRow}>
+              <Ionicons name="ellipse" size={8} color="#22A447" />
               <Text style={styles.headerSubtitle} numberOfLines={1}>
-                {request.title}
+                {request ? `Active • ${request.title}` : 'Connecting...'}
               </Text>
-            )}
-          </View>
+            </View>
+          </TouchableOpacity>
 
-          {request?.id ? (
-            <TouchableOpacity
-              style={styles.detailsPill}
-              onPress={() =>
-                router.push({
-                  pathname: '/contact-details',
-                  params: { id: request.id! },
-                })
-              }
-            >
-              <Text style={styles.detailsPillText}>Contact</Text>
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.headerSpacer} />
+          {request?.id && (
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.headerIconBtn}
+                onPress={() => void handleCallParticipant()}
+                accessibilityLabel="Call participant"
+              >
+                <Ionicons name="call" size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.headerIconBtn}
+                onPress={handleVideoCallNotice}
+                accessibilityLabel="Video call"
+              >
+                <Ionicons name="videocam" size={19} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 
         {authLoading || loading ? (
           <View style={styles.center}>
-            <ActivityIndicator size="large" color="#5146E5" />
-            <Text style={styles.loadingText}>Loading messages...</Text>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+              Loading messages...
+            </Text>
           </View>
         ) : errorMessage || !request ? (
-          <View style={styles.errorCard}>
-            <Text style={styles.errorIcon}>🔒</Text>
-            <Text style={styles.errorTitle}>Chat Unavailable</Text>
-            <Text style={styles.errorDescription}>
+          <View
+            style={[
+              styles.errorCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Ionicons
+              name="lock-closed-outline"
+              size={40}
+              color={colors.primary}
+            />
+            <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
+              Chat Unavailable
+            </Text>
+            <Text
+              style={[styles.errorDescription, { color: colors.textSecondary }]}
+            >
               {errorMessage || 'You cannot access this conversation.'}
             </Text>
             <TouchableOpacity
-              style={styles.retryButton}
+              style={[styles.retryButton, { backgroundColor: colors.primary }]}
               onPress={() => router.back()}
             >
               <Text style={styles.retryButtonText}>Go Back</Text>
@@ -334,7 +493,9 @@ export default function ChatScreen() {
             <FlatList
               ref={listRef}
               data={messages}
-              keyExtractor={(item, index) => item.id || `${item.createdAt}-${index}`}
+              keyExtractor={(item, index) =>
+                item.id || `${item.createdAt}-${index}`
+              }
               contentContainerStyle={[
                 styles.messagesContent,
                 messages.length === 0 && styles.emptyListContent,
@@ -342,10 +503,31 @@ export default function ChatScreen() {
               keyboardShouldPersistTaps="handled"
               onContentSizeChange={scrollToEnd}
               ListEmptyComponent={
-                <View style={styles.emptyCard}>
-                  <Text style={styles.emptyIcon}>💬</Text>
-                  <Text style={styles.emptyTitle}>No Messages Yet</Text>
-                  <Text style={styles.emptyDescription}>
+                <View
+                  style={[
+                    styles.emptyCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="chatbubbles-outline"
+                    size={40}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[styles.emptyTitle, { color: colors.textPrimary }]}
+                  >
+                    No Messages Yet
+                  </Text>
+                  <Text
+                    style={[
+                      styles.emptyDescription,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
                     Start chatting with {otherName} to coordinate this request.
                   </Text>
                 </View>
@@ -362,15 +544,28 @@ export default function ChatScreen() {
                     <View
                       style={[
                         styles.bubble,
-                        isSent ? styles.sentBubble : styles.receivedBubble,
+                        isSent
+                          ? [
+                              styles.sentBubble,
+                              { backgroundColor: colors.bubbleSent },
+                            ]
+                          : [
+                              styles.receivedBubble,
+                              {
+                                backgroundColor: colors.bubbleReceived,
+                                borderColor: colors.border,
+                              },
+                            ],
                       ]}
                     >
                       <Text
                         style={[
                           styles.senderName,
-                          isSent
-                            ? styles.sentSenderName
-                            : styles.receivedSenderName,
+                          {
+                            color: isSent
+                              ? colors.bubbleSentMeta
+                              : colors.primary,
+                          },
                         ]}
                       >
                         {isSent ? 'You' : item.senderName}
@@ -387,7 +582,11 @@ export default function ChatScreen() {
                         <Text
                           style={[
                             styles.messageText,
-                            isSent ? styles.sentText : styles.receivedText,
+                            {
+                              color: isSent
+                                ? colors.bubbleSentText
+                                : colors.bubbleReceivedText,
+                            },
                             Boolean(item.imageUrl) && styles.captionSpacing,
                           ]}
                         >
@@ -398,9 +597,11 @@ export default function ChatScreen() {
                       <Text
                         style={[
                           styles.timestamp,
-                          isSent
-                            ? styles.sentTimestamp
-                            : styles.receivedTimestamp,
+                          {
+                            color: isSent
+                              ? colors.bubbleSentMeta
+                              : colors.bubbleReceivedMeta,
+                          },
                         ]}
                       >
                         {formatMessageTime(item.createdAt)}
@@ -412,64 +613,124 @@ export default function ChatScreen() {
             />
 
             {selectedImageUri && (
-              <View style={styles.previewBar}>
+              <View
+                style={[
+                  styles.previewBar,
+                  {
+                    backgroundColor: colors.surface,
+                    borderTopColor: colors.border,
+                  },
+                ]}
+              >
                 <Image
                   source={{ uri: selectedImageUri }}
                   style={styles.previewThumbnail}
                 />
                 <View style={styles.previewInfo}>
-                  <Text style={styles.previewTitle}>
+                  <Text
+                    style={[styles.previewTitle, { color: colors.textPrimary }]}
+                  >
                     {sending ? 'Uploading photo...' : 'Photo selected'}
                   </Text>
-                  <Text style={styles.previewSubtitle}>
+                  <Text
+                    style={[
+                      styles.previewSubtitle,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
                     {sending
                       ? 'Please wait while your photo uploads'
                       : 'Ready to share in this chat'}
                   </Text>
                 </View>
                 <TouchableOpacity
-                  style={styles.removePreviewButton}
+                  style={[
+                    styles.removePreviewButton,
+                    { backgroundColor: colors.dangerSoft },
+                  ]}
                   onPress={() => setSelectedImageUri(null)}
                   disabled={sending}
                 >
-                  <Text style={styles.removePreviewText}>✕</Text>
+                  <Ionicons name="close" size={16} color={colors.danger} />
                 </TouchableOpacity>
               </View>
             )}
 
-            <View style={styles.composer}>
+            <View
+              style={[
+                styles.composer,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: colors.border,
+                },
+              ]}
+            >
               <TouchableOpacity
                 style={[
                   styles.mediaButton,
+                  { backgroundColor: colors.primarySoft },
                   (pickingImage || sending) && styles.sendDisabled,
                 ]}
                 onPress={() => void handlePickFromGallery()}
                 disabled={pickingImage || sending}
-                accessibilityLabel="Choose image from gallery"
+                accessibilityLabel="Attach photo from gallery"
               >
                 {pickingImage ? (
-                  <ActivityIndicator color="#5146E5" size="small" />
+                  <ActivityIndicator color={colors.primary} size="small" />
                 ) : (
-                  <Text style={styles.mediaButtonText}>🖼️</Text>
+                  <Ionicons name="attach" size={20} color={colors.primary} />
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[
                   styles.mediaButton,
+                  { backgroundColor: colors.primarySoft },
                   (pickingImage || sending) && styles.sendDisabled,
                 ]}
                 onPress={() => void handleCaptureFromCamera()}
                 disabled={pickingImage || sending}
                 accessibilityLabel="Take photo with camera"
               >
-                <Text style={styles.mediaButtonText}>📷</Text>
+                <Ionicons
+                  name="camera-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.mediaButton,
+                  { backgroundColor: colors.successSoft },
+                  (sharingLocation || sending) && styles.sendDisabled,
+                ]}
+                onPress={() => void handleShareLiveLocation()}
+                disabled={sharingLocation || sending}
+                accessibilityLabel="Share live location"
+              >
+                {sharingLocation ? (
+                  <ActivityIndicator color={colors.success} size="small" />
+                ) : (
+                  <Ionicons
+                    name="location-outline"
+                    size={20}
+                    color={colors.success}
+                  />
+                )}
               </TouchableOpacity>
 
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
                 placeholder="Type a message..."
-                placeholderTextColor="#94A3B8"
+                placeholderTextColor={colors.textSecondary}
                 value={messageText}
                 onChangeText={setMessageText}
                 multiline
@@ -479,6 +740,7 @@ export default function ChatScreen() {
               <TouchableOpacity
                 style={[
                   styles.sendButton,
+                  { backgroundColor: colors.primary },
                   ((!messageText.trim() && !selectedImageUri) || sending) &&
                     styles.sendDisabled,
                 ]}
@@ -488,7 +750,7 @@ export default function ChatScreen() {
                 {sending ? (
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
-                  <Text style={styles.sendText}>Send</Text>
+                  <Ionicons name="send" size={18} color="#FFFFFF" />
                 )}
               </TouchableOpacity>
             </View>
@@ -502,58 +764,71 @@ export default function ChatScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
   },
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
   },
   header: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E1E3EF',
+    gap: 10,
   },
   backTouch: {
     paddingVertical: 4,
-    paddingRight: 8,
+    paddingRight: 4,
   },
   backButton: {
-    color: '#5146E5',
-    fontSize: 16,
-    fontWeight: 'bold',
+    color: '#F5820B',
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   headerCenter: {
     flex: 1,
-    paddingHorizontal: 8,
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  onlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 2,
   },
   headerSubtitle: {
     fontSize: 12,
-    color: '#777',
-    marginTop: 2,
+    color: '#22A447',
+    fontWeight: '600',
   },
-  detailsPill: {
-    backgroundColor: '#EEEDFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
+  headerActions: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  detailsPillText: {
-    color: '#5146E5',
-    fontSize: 12,
-    fontWeight: 'bold',
+  headerIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  headerSpacer: {
-    width: 60,
+  headerIconText: {
+    fontSize: 16,
   },
   center: {
     flex: 1,
@@ -561,7 +836,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#777',
     marginTop: 12,
   },
   messagesContent: {
@@ -573,9 +847,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyCard: {
-    backgroundColor: '#FFFFFF',
     padding: 28,
-    borderRadius: 18,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     elevation: 2,
   },
@@ -585,11 +859,9 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 18,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '800',
   },
   emptyDescription: {
-    color: '#777',
     textAlign: 'center',
     marginTop: 8,
     lineHeight: 20,
@@ -608,28 +880,19 @@ const styles = StyleSheet.create({
     maxWidth: '80%',
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 16,
+    borderRadius: 18,
   },
   sentBubble: {
-    backgroundColor: '#5146E5',
     borderBottomRightRadius: 4,
   },
   receivedBubble: {
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
     borderBottomLeftRadius: 4,
   },
   senderName: {
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '700',
     marginBottom: 3,
-  },
-  sentSenderName: {
-    color: '#D8D6FF',
-  },
-  receivedSenderName: {
-    color: '#5146E5',
   },
   messageText: {
     fontSize: 15,
@@ -638,102 +901,76 @@ const styles = StyleSheet.create({
   captionSpacing: {
     marginTop: 6,
   },
-  sentText: {
-    color: '#FFFFFF',
-  },
-  receivedText: {
-    color: '#20244A',
-  },
   timestamp: {
     fontSize: 10,
     marginTop: 5,
     textAlign: 'right',
   },
-  sentTimestamp: {
-    color: '#E0DEFF',
-  },
-  receivedTimestamp: {
-    color: '#888',
-  },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: '#E1E3EF',
-    gap: 8,
+    gap: 6,
   },
   previewBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: '#E1E3EF',
     gap: 12,
   },
   previewThumbnail: {
     width: 48,
     height: 48,
     borderRadius: 10,
-    backgroundColor: '#EEEDFF',
   },
   previewInfo: {
     flex: 1,
   },
   previewTitle: {
     fontSize: 13,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '700',
   },
   previewSubtitle: {
     fontSize: 12,
-    color: '#777',
     marginTop: 2,
   },
   removePreviewButton: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#FEE2E2',
     justifyContent: 'center',
     alignItems: 'center',
   },
   removePreviewText: {
-    color: '#E04B59',
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 14,
   },
   mediaButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#EEEDFF',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
   mediaButtonText: {
-    fontSize: 18,
+    fontSize: 16,
   },
   input: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
     borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     fontSize: 15,
     maxHeight: 110,
-    color: '#20244A',
   },
   sendButton: {
-    backgroundColor: '#5146E5',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
@@ -743,14 +980,14 @@ const styles = StyleSheet.create({
   },
   sendText: {
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 14,
   },
   errorCard: {
-    backgroundColor: '#FFFFFF',
     margin: 20,
     padding: 28,
-    borderRadius: 18,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     elevation: 3,
   },
@@ -760,25 +997,22 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: 19,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '800',
     marginBottom: 8,
   },
   errorDescription: {
     fontSize: 14,
-    color: '#777',
     textAlign: 'center',
     lineHeight: 21,
     marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: '#5146E5',
     paddingHorizontal: 24,
     paddingVertical: 13,
     borderRadius: 12,
   },
   retryButtonText: {
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
 });

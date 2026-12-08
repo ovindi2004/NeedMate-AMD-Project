@@ -1,23 +1,25 @@
-
 import { useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Link, router } from 'expo-router';
+
+import { CustomButton } from '@/components/CustomButton';
+import { CustomInput } from '@/components/CustomInput';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import { isValidPhoneNumber, registerUser } from '@/services/authService';
 import { showAlert } from '@/utils/alert';
 
 export default function RegisterScreen() {
   const { refreshUser } = useAuth();
+  const { colors } = useNeedMateTheme();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -59,74 +61,95 @@ export default function RegisterScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { backgroundColor: colors.background },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.logo}>NeedMate</Text>
-
-        <Text style={styles.heading}>Create Account</Text>
-        <Text style={styles.subtitle}>
-          Join our community and help someone today.
-        </Text>
-
-        <Text style={styles.label}>Full Name</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your name"
-          value={name}
-          onChangeText={setName}
-        />
-
-        <Text style={styles.label}>Phone Number</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your phone number (e.g. +94771234567)"
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-        />
-
-        <Text style={styles.label}>Email Address</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
-
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Create a password (min. 6 characters)"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-        />
-
-        <TouchableOpacity
-          style={styles.button}
-          onPress={handleRegister}
-          disabled={loading}
+        <View
+          style={[
+            styles.navyHeader,
+            { backgroundColor: colors.headerBackground },
+          ]}
         >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>Create Account</Text>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Already have an account?{' '}
+          <TouchableOpacity onPress={() => router.back()}>
+            <Text style={styles.backText}>← Back</Text>
+          </TouchableOpacity>
+          <Text style={styles.brand}>
+            Need<Text style={{ color: colors.primary }}>Mate</Text>
           </Text>
-          <Link href="/login" style={styles.link}>Login</Link>
+          <Text style={styles.heading}>Create Account</Text>
+          <Text style={styles.subtitle}>
+            Join our community and help someone today.
+          </Text>
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <CustomInput
+            label="Full Name"
+            placeholder="Enter your name"
+            value={name}
+            onChangeText={setName}
+          />
+
+          <CustomInput
+            label="Phone Number"
+            placeholder="Enter your phone number (e.g. +94771234567)"
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+          />
+
+          <CustomInput
+            label="Email Address"
+            placeholder="Enter your email"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <CustomInput
+            label="Password"
+            placeholder="Create a password (min. 6 characters)"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+          />
+
+          <CustomButton
+            title="Create Account"
+            onPress={() => void handleRegister()}
+            loading={loading}
+            variant="primary"
+            style={styles.registerBtn}
+          />
+
+          <View style={styles.footer}>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              Already have an account?{' '}
+            </Text>
+            <Link
+              href="/login"
+              style={[styles.link, { color: colors.primary }]}
+            >
+              Login
+            </Link>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -134,68 +157,60 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  scrollContent: {
     flexGrow: 1,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    padding: 25,
-    paddingVertical: 40,
+    paddingBottom: 32,
   },
-  logo: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#2563EB',
-    textAlign: 'center',
-    marginBottom: 35,
+  navyHeader: {
+    paddingTop: 56,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  backText: {
+    color: '#F5820B',
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 18,
+  },
+  brand: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginBottom: 14,
   },
   heading: {
-    fontSize: 27,
-    fontWeight: 'bold',
-    color: '#1E293B',
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   subtitle: {
     fontSize: 14,
-    color: '#64748B',
-    marginTop: 8,
-    marginBottom: 30,
+    color: '#C8D6E5',
+    marginTop: 6,
   },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
+  card: {
+    marginHorizontal: 20,
+    marginTop: -18,
+    padding: 22,
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    padding: 15,
-    fontSize: 15,
-    marginBottom: 20,
+    elevation: 4,
   },
-  button: {
-    backgroundColor: '#2563EB',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
+  registerBtn: {
+    marginTop: 6,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 25,
+    marginTop: 22,
   },
   footerText: {
-    color: '#64748B',
+    fontSize: 14,
   },
   link: {
-    color: '#2563EB',
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

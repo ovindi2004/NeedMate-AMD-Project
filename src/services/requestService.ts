@@ -17,6 +17,7 @@ import {
 
 import { db } from '@/firebase/config';
 import { getUserProfile } from '@/services/authService';
+import { ensureConversation } from '@/services/contactChatService';
 import { HelpRequest } from '@/types/request';
 
 const requestsCollection = collection(db, 'helpRequests');
@@ -176,6 +177,8 @@ export const acceptRequest = async (
     const existingContact = await getDoc(contactRef).catch(() => null);
     const now = new Date().toISOString();
 
+    const updatedReq = await getRequestById(id);
+
     if (existingContact && existingContact.exists()) {
       await updateDoc(contactRef, {
         helperId: userId,
@@ -183,19 +186,20 @@ export const acceptRequest = async (
         helperPhone: helperProfile?.phone?.trim() || '',
         updatedAt: now,
       });
-    } else {
-      const updatedReq = await getRequestById(id);
-      if (updatedReq) {
-        await setDoc(contactRef, {
-          requestId: id,
-          ownerId: updatedReq.userId,
-          ownerName: updatedReq.userName,
-          helperId: userId,
-          helperName: helperProfile?.name?.trim() || userName,
-          helperPhone: helperProfile?.phone?.trim() || '',
-          updatedAt: now,
-        });
-      }
+    } else if (updatedReq) {
+      await setDoc(contactRef, {
+        requestId: id,
+        ownerId: updatedReq.userId,
+        ownerName: updatedReq.userName,
+        helperId: userId,
+        helperName: helperProfile?.name?.trim() || userName,
+        helperPhone: helperProfile?.phone?.trim() || '',
+        updatedAt: now,
+      });
+    }
+
+    if (updatedReq) {
+      await ensureConversation(updatedReq).catch(() => {});
     }
   } catch {
     // Contact details can also be synced when opening Contact Details.

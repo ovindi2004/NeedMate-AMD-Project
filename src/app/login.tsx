@@ -1,21 +1,25 @@
-
 import { useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
+
+import { CustomButton } from '@/components/CustomButton';
+import { CustomInput } from '@/components/CustomInput';
+import { NeedMateLogo } from '@/components/NeedMateLogo';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import { loginUser } from '@/services/authService';
 import { showAlert } from '@/utils/alert';
 
 export default function LoginScreen() {
+  const { colors } = useNeedMateTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -39,55 +43,90 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { backgroundColor: colors.background },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.logo}>NeedMate</Text>
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={styles.backButton}
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-        <Text style={styles.heading}>Welcome Back!</Text>
-        <Text style={styles.subtitle}>
-          Login to continue helping others.
-        </Text>
+        <View style={styles.brandSection}>
+          <NeedMateLogo size="md" />
+          <Text style={[styles.heading, { color: colors.textPrimary }]}>
+            Welcome Back!
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Sign in to continue
+          </Text>
+        </View>
 
-        <Text style={styles.label}>Email Address</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your email"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-        />
+        <View style={styles.formSection}>
+          <CustomInput
+            placeholder="Email Address"
+            leftIcon="mail-outline"
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
 
-        <Text style={styles.label}>Password</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter your password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-        />
+          <CustomInput
+            placeholder="Password"
+            leftIcon="lock-closed-outline"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+          />
 
-        <TouchableOpacity
-          style={styles.button}
-          onPress={handleLogin}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.buttonText}>Login</Text>
-          )}
-        </TouchableOpacity>
+          <CustomButton
+            title="Login"
+            onPress={() => void handleLogin()}
+            loading={loading}
+            variant="primary"
+            style={styles.loginBtn}
+          />
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Don't have an account? </Text>
-          <Link href="/register" style={styles.link}>Register</Link>
+          <View style={styles.footer}>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              Don&apos;t have an account?{' '}
+            </Text>
+            <Link
+              href="/register"
+              style={[styles.link, { color: colors.primary }]}
+            >
+              Register
+            </Link>
+          </View>
+        </View>
+
+        {/* Bottom decorative wave accent */}
+        <View style={styles.bottomWaveWrap}>
+          <View
+            style={[
+              styles.bottomWaveOrange,
+              { backgroundColor: colors.primary },
+            ]}
+          />
+          <View
+            style={[
+              styles.bottomWaveNavy,
+              { backgroundColor: colors.headerBackground },
+            ]}
+          />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -95,68 +134,77 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  scrollContent: {
     flexGrow: 1,
-    backgroundColor: '#F8FAFC',
-    justifyContent: 'center',
-    padding: 25,
-    paddingVertical: 40,
+    justifyContent: 'space-between',
   },
-  logo: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#2563EB',
-    textAlign: 'center',
-    marginBottom: 35,
+  topBar: {
+    paddingTop: 52,
+    paddingHorizontal: 20,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandSection: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    marginTop: 8,
+    marginBottom: 22,
   },
   heading: {
-    fontSize: 27,
-    fontWeight: 'bold',
-    color: '#1E293B',
+    fontSize: 26,
+    fontWeight: '800',
+    marginTop: 18,
   },
   subtitle: {
     fontSize: 14,
-    color: '#64748B',
+    marginTop: 4,
+  },
+  formSection: {
+    paddingHorizontal: 24,
+  },
+  loginBtn: {
     marginTop: 8,
-    marginBottom: 30,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#334155',
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 12,
-    padding: 15,
-    fontSize: 15,
-    marginBottom: 20,
-  },
-  button: {
-    backgroundColor: '#2563EB',
-    padding: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
+    borderRadius: 28,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
-    marginTop: 25,
+    marginTop: 22,
   },
   footerText: {
-    color: '#64748B',
+    fontSize: 14,
   },
   link: {
-    color: '#2563EB',
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  bottomWaveWrap: {
+    height: 54,
+    marginTop: 28,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  bottomWaveOrange: {
+    position: 'absolute',
+    left: -30,
+    right: -30,
+    bottom: -18,
+    height: 52,
+    borderTopLeftRadius: 120,
+    borderTopRightRadius: 120,
+  },
+  bottomWaveNavy: {
+    position: 'absolute',
+    left: -20,
+    right: -20,
+    bottom: -28,
+    height: 48,
+    borderTopLeftRadius: 140,
+    borderTopRightRadius: 100,
   },
 });

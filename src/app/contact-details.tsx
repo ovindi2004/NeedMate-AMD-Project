@@ -9,9 +9,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
   getUserProfile,
   isValidPhoneNumber,
@@ -32,6 +34,7 @@ import { formatCoordinates } from '@/utils/locationSelection';
 export default function ContactDetailsScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user, loading: authLoading } = useAuth();
+  const { colors } = useNeedMateTheme();
 
   const requestId = Array.isArray(id) ? id[0] : id;
 
@@ -200,94 +203,155 @@ export default function ContactDetailsScreen() {
     }
   };
 
-  const getStatusStyle = (status: string) => {
-    if (status === 'COMPLETED') return styles.completedStatus;
-    return styles.acceptedStatus;
-  };
-
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[styles.navyHeader, { backgroundColor: colors.headerBackground }]}
+      >
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backButton}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.logo}>NeedMate</Text>
-      </View>
-
-      <View style={styles.heading}>
-        <Text style={styles.title}>Contact & Details 📞</Text>
-        <Text style={styles.subtitle}>
-          Private contact details shared only between request participants.
-        </Text>
+        <Text style={styles.headerTitle}>Contact &amp; Details</Text>
+        <View style={{ width: 52 }} />
       </View>
 
       {authLoading || loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#5146E5" />
-          <Text style={styles.loadingText}>Loading contact details...</Text>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            Loading contact details...
+          </Text>
         </View>
       ) : errorMessage || !request ? (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorIcon}>🔒</Text>
-          <Text style={styles.errorTitle}>Unable to View Details</Text>
-          <Text style={styles.errorDescription}>
+        <View
+          style={[
+            styles.errorCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons
+            name="lock-closed-outline"
+            size={40}
+            color={colors.primary}
+          />
+          <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
+            Unable to View Details
+          </Text>
+          <Text
+            style={[styles.errorDescription, { color: colors.textSecondary }]}
+          >
             {errorMessage || 'Contact details are unavailable.'}
           </Text>
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[styles.primaryButton, { backgroundColor: colors.primary }]}
             onPress={() => router.back()}
           >
             <Text style={styles.primaryButtonText}>Go Back</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Contact Profile Card */}
-          <View style={styles.card}>
-            <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>{otherRole}</Text>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View
+              style={[
+                styles.roleBadge,
+                { backgroundColor: colors.primarySoft },
+              ]}
+            >
+              <Text style={[styles.roleBadgeText, { color: colors.primary }]}>
+                {otherRole}
+              </Text>
             </View>
 
-            <Text style={styles.contactName}>{otherName}</Text>
+            <Text style={[styles.contactName, { color: colors.textPrimary }]}>
+              {otherName}
+            </Text>
 
-            <View style={styles.phoneBox}>
-              <Text style={styles.phoneLabel}>Phone Number</Text>
-              <Text style={styles.phoneValue}>
+            <View
+              style={[styles.phoneBox, { backgroundColor: colors.background }]}
+            >
+              <Text
+                style={[styles.phoneLabel, { color: colors.textSecondary }]}
+              >
+                Phone Number
+              </Text>
+              <Text style={[styles.phoneValue, { color: colors.textPrimary }]}>
                 {otherPhone || 'Not provided yet'}
               </Text>
             </View>
 
             <View style={styles.buttonRow}>
               <TouchableOpacity
-                style={[styles.callButton, !otherPhone && styles.mutedCallButton]}
+                style={[
+                  styles.callButton,
+                  {
+                    backgroundColor: otherPhone
+                      ? colors.success
+                      : colors.textSecondary,
+                  },
+                ]}
                 onPress={() => void handleCall()}
               >
-                <Text style={styles.actionButtonText}>📞 Call</Text>
+                <View style={styles.iconTextRow}>
+                  <Ionicons name="call" size={16} color="#FFFFFF" />
+                  <Text style={styles.actionButtonText}>Call</Text>
+                </View>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.chatButton}
+                style={[styles.chatButton, { backgroundColor: colors.primary }]}
                 onPress={handleOpenChat}
               >
-                <Text style={styles.actionButtonText}>💬 Chat</Text>
+                <View style={styles.iconTextRow}>
+                  <Ionicons name="chatbubble" size={16} color="#FFFFFF" />
+                  <Text style={styles.actionButtonText}>Chat</Text>
+                </View>
               </TouchableOpacity>
             </View>
           </View>
 
           {/* Current User Phone Setup / Update Card */}
-          {(!hasMyPhone || editingMyPhone) ? (
-            <View style={styles.card}>
-              <Text style={styles.sectionHeading}>
-                {hasMyPhone ? 'Update Your Phone Number' : 'Add Your Phone Number'}
+          {!hasMyPhone || editingMyPhone ? (
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text
+                style={[styles.sectionHeading, { color: colors.textPrimary }]}
+              >
+                {hasMyPhone
+                  ? 'Update Your Phone Number'
+                  : 'Add Your Phone Number'}
               </Text>
-              <Text style={styles.helperCopy}>
+              <Text
+                style={[styles.helperCopy, { color: colors.textSecondary }]}
+              >
                 Share your phone number so {otherName} can reach you for this
                 request.
               </Text>
 
               <TextInput
-                style={styles.input}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
                 placeholder="e.g. +94771234567"
+                placeholderTextColor={colors.textSecondary}
                 value={myPhoneInput}
                 onChangeText={setMyPhoneInput}
                 keyboardType="phone-pad"
@@ -296,16 +360,30 @@ export default function ContactDetailsScreen() {
               <View style={styles.buttonRow}>
                 {hasMyPhone && (
                   <TouchableOpacity
-                    style={styles.cancelButton}
+                    style={[
+                      styles.cancelButton,
+                      { backgroundColor: colors.secondarySoft },
+                    ]}
                     onPress={() => setEditingMyPhone(false)}
                     disabled={savingPhone}
                   >
-                    <Text style={styles.cancelButtonText}>Cancel</Text>
+                    <Text
+                      style={[
+                        styles.cancelButtonText,
+                        { color: colors.textPrimary },
+                      ]}
+                    >
+                      Cancel
+                    </Text>
                   </TouchableOpacity>
                 )}
 
                 <TouchableOpacity
-                  style={[styles.savePhoneButton, savingPhone && styles.disabled]}
+                  style={[
+                    styles.savePhoneButton,
+                    { backgroundColor: colors.primary },
+                    savingPhone && styles.disabled,
+                  ]}
                   onPress={() => void handleSaveMyPhone()}
                   disabled={savingPhone}
                 >
@@ -318,46 +396,130 @@ export default function ContactDetailsScreen() {
               </View>
             </View>
           ) : (
-            <View style={styles.myPhoneBar}>
-              <Text style={styles.myPhoneText}>
+            <View
+              style={[
+                styles.myPhoneBar,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.myPhoneText, { color: colors.textPrimary }]}>
                 Your shared phone: {myPhoneInput}
               </Text>
               <TouchableOpacity onPress={() => setEditingMyPhone(true)}>
-                <Text style={styles.editPhoneLink}>Edit</Text>
+                <Text style={[styles.editPhoneLink, { color: colors.primary }]}>
+                  Edit
+                </Text>
               </TouchableOpacity>
             </View>
           )}
 
           {/* Request Summary Card */}
-          <View style={styles.card}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <View style={styles.cardTop}>
-              <Text style={styles.category}>{request.category}</Text>
-              <Text style={[styles.status, getStatusStyle(request.status)]}>
-                {request.status}
+              <Text
+                style={[
+                  styles.category,
+                  {
+                    color: colors.primary,
+                    backgroundColor: colors.primarySoft,
+                  },
+                ]}
+              >
+                {request.category}
+              </Text>
+              <Text
+                style={[
+                  styles.status,
+                  {
+                    color:
+                      request.status === 'COMPLETED'
+                        ? colors.primary
+                        : colors.warning,
+                  },
+                ]}
+              >
+                ● {request.status}
               </Text>
             </View>
 
-            <Text style={styles.requestTitle}>{request.title}</Text>
-            <Text style={styles.description}>{request.description}</Text>
+            <Text style={[styles.requestTitle, { color: colors.textPrimary }]}>
+              {request.title}
+            </Text>
+            <Text
+              style={[styles.description, { color: colors.textSecondary }]}
+            >
+              {request.description}
+            </Text>
 
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>📍 Location</Text>
-              <Text style={styles.infoValue}>{request.location}</Text>
-            </View>
-
-            {typeof request.latitude === 'number' &&
-              typeof request.longitude === 'number' && (
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>📌 Coordinates</Text>
-                  <Text style={styles.infoValue}>
-                    {formatCoordinates(request.latitude, request.longitude)}
+            <View
+              style={[styles.metaBox, { backgroundColor: colors.background }]}
+            >
+              <View style={styles.infoRow}>
+                <View style={styles.infoLabelRow}>
+                  <Ionicons
+                    name="location-outline"
+                    size={15}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[styles.infoLabel, { color: colors.textSecondary }]}
+                  >
+                    Location
                   </Text>
                 </View>
-              )}
+                <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
+                  {request.location}
+                </Text>
+              </View>
 
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>📅 Needed Date</Text>
-              <Text style={styles.infoValue}>{request.neededDate}</Text>
+              {typeof request.latitude === 'number' &&
+                typeof request.longitude === 'number' && (
+                  <View style={styles.infoRow}>
+                    <View style={styles.infoLabelRow}>
+                      <Ionicons
+                        name="pin-outline"
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.infoLabel,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        Coordinates
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.infoValue, { color: colors.textPrimary }]}
+                    >
+                      {formatCoordinates(request.latitude, request.longitude)}
+                    </Text>
+                  </View>
+                )}
+
+              <View style={styles.infoRow}>
+                <View style={styles.infoLabelRow}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={15}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[styles.infoLabel, { color: colors.textSecondary }]}
+                  >
+                    Needed Date
+                  </Text>
+                </View>
+                <Text style={[styles.infoValue, { color: colors.textPrimary }]}>
+                  {request.neededDate}
+                </Text>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -369,39 +531,26 @@ export default function ContactDetailsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
   },
-  header: {
-    paddingHorizontal: 22,
-    paddingTop: 55,
-    paddingBottom: 15,
+  navyHeader: {
+    paddingTop: 54,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backButton: {
-    color: '#5146E5',
-    fontSize: 16,
-    fontWeight: 'bold',
+    color: '#F5820B',
+    fontSize: 15,
+    fontWeight: '700',
   },
-  logo: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#5146E5',
-  },
-  heading: {
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#20244A',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#777',
-    marginTop: 6,
+  headerTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
   },
   center: {
     flex: 1,
@@ -409,54 +558,47 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#777',
     marginTop: 12,
   },
   content: {
-    paddingHorizontal: 20,
+    padding: 20,
     paddingBottom: 32,
   },
   card: {
-    backgroundColor: '#FFFFFF',
     padding: 20,
-    borderRadius: 18,
-    marginBottom: 15,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 14,
     elevation: 3,
   },
   roleBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: '#EEEDFF',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 20,
     marginBottom: 10,
   },
   roleBadgeText: {
-    color: '#5146E5',
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   contactName: {
     fontSize: 22,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '800',
     marginBottom: 12,
   },
   phoneBox: {
-    backgroundColor: '#F5F7FF',
     padding: 14,
     borderRadius: 12,
     marginBottom: 16,
   },
   phoneLabel: {
     fontSize: 12,
-    color: '#777',
     marginBottom: 4,
   },
   phoneValue: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '700',
   },
   buttonRow: {
     flexDirection: 'row',
@@ -464,17 +606,12 @@ const styles = StyleSheet.create({
   },
   callButton: {
     flex: 1,
-    backgroundColor: '#159B78',
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
   },
-  mutedCallButton: {
-    backgroundColor: '#94A3B8',
-  },
   chatButton: {
     flex: 1,
-    backgroundColor: '#5146E5',
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -482,24 +619,20 @@ const styles = StyleSheet.create({
   actionButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   sectionHeading: {
     fontSize: 16,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '700',
     marginBottom: 6,
   },
   helperCopy: {
     fontSize: 13,
-    color: '#777',
     marginBottom: 12,
     lineHeight: 19,
   },
   input: {
-    backgroundColor: '#F5F7FF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
     borderRadius: 12,
     padding: 13,
     fontSize: 15,
@@ -507,102 +640,89 @@ const styles = StyleSheet.create({
   },
   savePhoneButton: {
     flex: 1,
-    backgroundColor: '#5146E5',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#EEEDFF',
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
   },
   cancelButtonText: {
-    color: '#5146E5',
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   myPhoneBar: {
-    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderRadius: 14,
-    marginBottom: 15,
+    borderWidth: 1,
+    marginBottom: 14,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   myPhoneText: {
-    color: '#20244A',
     fontSize: 13,
     fontWeight: '600',
   },
   editPhoneLink: {
-    color: '#5146E5',
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   category: {
-    color: '#5146E5',
-    backgroundColor: '#EEEDFF',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 20,
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 12,
   },
   status: {
     fontSize: 12,
-    fontWeight: 'bold',
-  },
-  acceptedStatus: {
-    color: '#D97706',
-  },
-  completedStatus: {
-    color: '#5146E5',
+    fontWeight: '700',
   },
   requestTitle: {
-    color: '#20244A',
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    fontSize: 19,
+    fontWeight: '800',
+    marginBottom: 6,
   },
   description: {
-    color: '#777',
     fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 15,
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  metaBox: {
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 10,
     gap: 10,
   },
   infoLabel: {
-    color: '#777',
     fontSize: 13,
     flex: 1,
   },
   infoValue: {
-    color: '#20244A',
     fontSize: 13,
     fontWeight: '600',
     flex: 1,
     textAlign: 'right',
   },
   errorCard: {
-    backgroundColor: '#FFFFFF',
     margin: 20,
     padding: 28,
-    borderRadius: 18,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
     elevation: 3,
   },
@@ -612,28 +732,37 @@ const styles = StyleSheet.create({
   },
   errorTitle: {
     fontSize: 19,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontWeight: '800',
     marginBottom: 8,
   },
   errorDescription: {
     fontSize: 14,
-    color: '#777',
     textAlign: 'center',
     lineHeight: 21,
     marginBottom: 20,
   },
   primaryButton: {
-    backgroundColor: '#5146E5',
     paddingHorizontal: 24,
     paddingVertical: 13,
     borderRadius: 12,
   },
   primaryButtonText: {
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   disabled: {
     opacity: 0.6,
+  },
+  infoLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  iconTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
 });

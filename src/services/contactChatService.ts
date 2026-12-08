@@ -242,7 +242,7 @@ export const sendImageMessage = async (
   });
 
   await updateDoc(doc(db, 'conversations', requestId), {
-    lastMessage: trimmedCaption ? `📷 ${trimmedCaption}` : '📷 Photo',
+    lastMessage: trimmedCaption ? `Photo: ${trimmedCaption}` : 'Photo',
     lastMessageSenderId: senderId,
     lastMessageAt: now,
   });

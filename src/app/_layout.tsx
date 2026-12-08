@@ -26,6 +26,7 @@ export default function RootLayout() {
         <Stack.Screen name="location-picker" />
         <Stack.Screen name="contact-details" />
         <Stack.Screen name="chat" />
+        <Stack.Screen name="profile" />
       </Stack>
     </AuthProvider>
   );

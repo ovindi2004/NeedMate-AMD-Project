@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  View,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  ScrollView,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  View,
 } from 'react-native';
 import {
   Redirect,
@@ -17,8 +16,11 @@ import {
   useLocalSearchParams,
 } from 'expo-router';
 
+import { CustomButton } from '@/components/CustomButton';
+import { Loading } from '@/components/Loading';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import { getRequestById, updateRequestDetails } from '@/services/requestService';
 import { showAlert } from '@/utils/alert';
 import {
@@ -29,6 +31,7 @@ import {
 export default function EditRequestScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user, loading: authLoading } = useAuth();
+  const { colors } = useNeedMateTheme();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -108,7 +111,7 @@ export default function EditRequestScreen() {
     };
 
     if (!authLoading && user) {
-      loadRequest();
+      void loadRequest();
     }
   }, [authLoading, id, user]);
 
@@ -176,246 +179,238 @@ export default function EditRequestScreen() {
   };
 
   if (authLoading || loadingRequest) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#5146E5" />
-        <Text style={styles.loadingText}>Loading request details...</Text>
-      </View>
-    );
+    return <Loading message="Loading request details..." />;
   }
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <View
+        style={[styles.navyHeader, { backgroundColor: colors.headerBackground }]}
+      >
+        <TouchableOpacity onPress={() => router.back()}>
+          <Text style={styles.backText}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Edit Request</Text>
+        <View style={{ width: 52 }} />
+      </View>
+
       <ScrollView
-        style={styles.container}
+        style={{ flex: 1 }}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.logo}>NeedMate</Text>
-        <Text style={styles.heading}>Edit Help Request</Text>
-        <Text style={styles.subtitle}>
-          Update the details of your open request.
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Request Title
         </Text>
-
-        <Text style={styles.label}>Request Title</Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
           placeholder="e.g. Need help buying groceries"
+          placeholderTextColor={colors.textSecondary}
           value={title}
           onChangeText={setTitle}
         />
 
-        <Text style={styles.label}>Description</Text>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Description
+        </Text>
         <TextInput
-          style={[styles.input, styles.textArea]}
+          style={[
+            styles.input,
+            styles.textArea,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
           placeholder="Explain what kind of help you need..."
+          placeholderTextColor={colors.textSecondary}
           value={description}
           onChangeText={setDescription}
           multiline
           numberOfLines={4}
         />
 
-        <Text style={styles.label}>Category</Text>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Category
+        </Text>
         <View style={styles.categories}>
-          {REQUEST_CATEGORIES.map((item) => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.categoryButton,
-                category === item && styles.selectedCategory,
-              ]}
-              onPress={() => setCategory(item)}
-            >
-              <Text
+          {REQUEST_CATEGORIES.map((item) => {
+            const selected = category === item;
+            return (
+              <TouchableOpacity
+                key={item}
                 style={[
-                  styles.categoryText,
-                  category === item && styles.selectedCategoryText,
+                  styles.categoryButton,
+                  {
+                    backgroundColor: selected ? colors.primary : colors.surface,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
                 ]}
+                onPress={() => setCategory(item)}
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.categoryText,
+                    {
+                      color: selected ? '#FFFFFF' : colors.textPrimary,
+                      fontWeight: selected ? '700' : '500',
+                    },
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-        <Text style={styles.label}>Location</Text>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Location
+        </Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
           placeholder="Enter your location"
+          placeholderTextColor={colors.textSecondary}
           value={location}
           onChangeText={setLocation}
         />
 
         <TouchableOpacity
-          style={styles.mapButton}
+          style={[styles.mapButton, { backgroundColor: colors.primarySoft }]}
           onPress={handleOpenMap}
           disabled={saving}
         >
-          <Text style={styles.mapButtonText}>📍 Choose on Map</Text>
+          <Text style={[styles.mapButtonText, { color: colors.primary }]}>
+            Choose on Map
+          </Text>
         </TouchableOpacity>
 
         {typeof latitude === 'number' && typeof longitude === 'number' && (
           <View style={styles.pinInfoRow}>
-            <Text style={styles.pinInfoText}>
-              📌 Pinned: {formatCoordinates(latitude, longitude)}
+            <Text style={[styles.pinInfoText, { color: colors.success }]}>
+              Pinned: {formatCoordinates(latitude, longitude)}
             </Text>
             <TouchableOpacity onPress={handleClearPin}>
-              <Text style={styles.clearPinText}>Clear pin</Text>
+              <Text style={[styles.clearPinText, { color: colors.danger }]}>
+                Clear pin
+              </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        <Text style={styles.label}>Date Help Needed</Text>
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
+          Date Needed
+        </Text>
         <TextInput
-          style={styles.input}
+          style={[
+            styles.input,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              color: colors.textPrimary,
+            },
+          ]}
           placeholder="YYYY-MM-DD (e.g. 2026-12-10)"
+          placeholderTextColor={colors.textSecondary}
           value={neededDate}
           onChangeText={setNeededDate}
         />
 
-        <TouchableOpacity
-          style={[styles.submitButton, saving && styles.disabledButton]}
-          onPress={handleSave}
-          disabled={saving}
-        >
-          {saving ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <Text style={styles.submitText}>Save Changes</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => router.back()}
-          disabled={saving}
-        >
-          <Text style={styles.backText}>Cancel</Text>
-        </TouchableOpacity>
+        <CustomButton
+          title="Save Changes"
+          onPress={() => void handleSave()}
+          loading={saving}
+          variant="primary"
+          style={styles.submitBtn}
+        />
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F5F7FF',
+  navyHeader: {
+    paddingTop: 54,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+  },
+  backText: {
+    color: '#F5820B',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  headerTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
   },
   content: {
-    padding: 25,
-    paddingTop: 50,
+    padding: 20,
     paddingBottom: 40,
   },
-  center: {
-    flex: 1,
-    backgroundColor: '#F5F7FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    color: '#777',
-    marginTop: 12,
-  },
-  logo: {
-    fontSize: 25,
-    fontWeight: 'bold',
-    color: '#5146E5',
-    marginBottom: 20,
-  },
-  heading: {
-    fontSize: 27,
-    fontWeight: 'bold',
-    color: '#20244A',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#777',
-    marginTop: 8,
-    marginBottom: 25,
-  },
   label: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#20244A',
+    fontSize: 14,
+    fontWeight: '700',
     marginBottom: 8,
-    marginTop: 15,
+    marginTop: 14,
   },
   input: {
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
-    borderRadius: 12,
-    padding: 15,
+    borderRadius: 14,
+    padding: 14,
     fontSize: 15,
   },
   textArea: {
-    height: 110,
+    height: 105,
     textAlignVertical: 'top',
   },
   categories: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   categoryButton: {
-    paddingVertical: 11,
-    paddingHorizontal: 15,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
     borderRadius: 20,
-    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E1E3EF',
-  },
-  selectedCategory: {
-    backgroundColor: '#5146E5',
-    borderColor: '#5146E5',
   },
   categoryText: {
-    color: '#555',
     fontSize: 13,
   },
-  selectedCategoryText: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-  },
-  submitButton: {
-    backgroundColor: '#5146E5',
-    padding: 17,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 30,
-  },
-  submitText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  disabledButton: {
-    opacity: 0.6,
-  },
-  backButton: {
-    padding: 15,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  backText: {
-    color: '#5146E5',
-    fontWeight: '600',
-  },
   mapButton: {
-    backgroundColor: '#EEEDFF',
     padding: 13,
     borderRadius: 12,
     alignItems: 'center',
     marginTop: 10,
   },
   mapButtonText: {
-    color: '#5146E5',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   pinInfoRow: {
     flexDirection: 'row',
@@ -425,13 +420,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   pinInfoText: {
-    color: '#159B78',
     fontSize: 12,
     fontWeight: '600',
   },
   clearPinText: {
-    color: '#E04B59',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  submitBtn: {
+    marginTop: 24,
   },
 });

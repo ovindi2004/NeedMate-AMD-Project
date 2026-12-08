@@ -1,5 +1,6 @@
 import React, { forwardRef, useImperativeHandle } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { formatCoordinates } from '@/utils/locationSelection';
 import type {
@@ -17,7 +18,9 @@ export const LocationMapView = forwardRef<
 
   return (
     <View style={styles.container}>
-      <Text style={styles.icon}>🗺️</Text>
+      <View style={styles.iconWrap}>
+        <Ionicons name="map-outline" size={42} color="#5146E5" />
+      </View>
       <Text style={styles.title}>Interactive Map Preview (Mobile)</Text>
       <Text style={styles.description}>
         Interactive Google Maps pins are supported on Android and iOS. On web,
@@ -41,8 +44,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
-  icon: {
-    fontSize: 42,
+  iconWrap: {
     marginBottom: 12,
   },
   title: {

@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 interface ChatImageMessageProps {
   uri: string;
@@ -32,7 +33,11 @@ export function ChatImageMessage({ uri, isSent }: ChatImageMessageProps) {
           isSent ? styles.sentErrorContainer : styles.receivedErrorContainer,
         ]}
       >
-        <Text style={styles.errorIcon}>⚠️</Text>
+        <Ionicons
+          name="alert-circle-outline"
+          size={24}
+          color={isSent ? '#FFFFFF' : '#E04B59'}
+        />
         <Text
           style={[
             styles.errorText,

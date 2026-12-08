@@ -1,17 +1,19 @@
-
 import React, { useCallback, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-
+import { FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
+
+import { BottomNavBar } from '@/components/BottomNavBar';
 import { useAuth } from '@/context/AuthContext';
+import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
   completeRequest,
   deleteRequest,
@@ -22,6 +24,7 @@ import { showAlert, showConfirm } from '@/utils/alert';
 
 export default function MyRequestsScreen() {
   const { user, loading: authLoading } = useAuth();
+  const { colors } = useNeedMateTheme();
 
   const [requests, setRequests] = useState<HelpRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,7 +53,7 @@ export default function MyRequestsScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!authLoading && user) {
-        loadRequests();
+        void loadRequests();
       } else if (!authLoading) {
         setLoading(false);
       }
@@ -63,7 +66,7 @@ export default function MyRequestsScreen() {
 
   const handleRefresh = () => {
     setRefreshing(true);
-    loadRequests();
+    void loadRequests();
   };
 
   const handleEdit = (item: HelpRequest) => {
@@ -127,32 +130,32 @@ export default function MyRequestsScreen() {
     );
   };
 
-  const getStatusStyle = (status: string) => {
-    if (status === 'ACCEPTED') return styles.acceptedStatus;
-    if (status === 'COMPLETED') return styles.completedStatus;
-    return styles.openStatus;
+  const getStatusColor = (status: string) => {
+    if (status === 'ACCEPTED') return colors.warning;
+    if (status === 'COMPLETED') return colors.primary;
+    return colors.success;
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View
+        style={[styles.navyHeader, { backgroundColor: colors.headerBackground }]}
+      >
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backButton}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.logo}>NeedMate</Text>
-      </View>
-
-      <View style={styles.heading}>
-        <Text style={styles.title}>My Requests 📋</Text>
-        <Text style={styles.subtitle}>
-          Manage the help requests you have created.
-        </Text>
+        <Text style={styles.headerTitle}>My Requests</Text>
+        <TouchableOpacity onPress={() => router.push('/accepted-requests')}>
+          <Text style={styles.headerLink}>Accepted</Text>
+        </TouchableOpacity>
       </View>
 
       {authLoading || loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#5146E5" />
-          <Text style={styles.loadingText}>Loading your requests...</Text>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+            Loading your requests...
+          </Text>
         </View>
       ) : (
         <ScrollView
@@ -161,63 +164,168 @@ export default function MyRequestsScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              colors={['#5146E5']}
+              colors={[colors.primary]}
             />
           }
+          showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.count}>
+          <Text style={[styles.count, { color: colors.primary }]}>
             {requests.length} My Request(s)
           </Text>
 
           {requests.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyIcon}>📭</Text>
-              <Text style={styles.emptyTitle}>No Requests Yet</Text>
-              <Text style={styles.emptyDescription}>
+            <View
+              style={[
+                styles.emptyCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Ionicons
+                name="mail-open-outline"
+                size={40}
+                color={colors.primary}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                No Requests Yet
+              </Text>
+              <Text
+                style={[
+                  styles.emptyDescription,
+                  { color: colors.textSecondary },
+                ]}
+              >
                 You haven&apos;t created any help requests yet.
               </Text>
 
               <TouchableOpacity
-                style={styles.createButton}
+                style={[
+                  styles.createButton,
+                  { backgroundColor: colors.primary },
+                ]}
                 onPress={() => router.push('/create-request')}
               >
-                <Text style={styles.createButtonText}>
-                  Create Request +
-                </Text>
+                <Text style={styles.createButtonText}>Create Request +</Text>
               </TouchableOpacity>
             </View>
           ) : (
             requests.map((item) => (
-              <View key={item.id} style={styles.requestCard}>
+              <View
+                key={item.id}
+                style={[
+                  styles.requestCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
                 <View style={styles.cardTop}>
-                  <Text style={styles.category}>{item.category}</Text>
+                  <Text
+                    style={[
+                      styles.category,
+                      {
+                        color: colors.primary,
+                        backgroundColor: colors.primarySoft,
+                      },
+                    ]}
+                  >
+                    {item.category}
+                  </Text>
 
-                  <Text style={[styles.status, getStatusStyle(item.status)]}>
-                    {item.status}
+                  <Text
+                    style={[
+                      styles.status,
+                      { color: getStatusColor(item.status) },
+                    ]}
+                  >
+                    ● {item.status}
                   </Text>
                 </View>
 
-                <Text style={styles.requestTitle}>{item.title}</Text>
+                <Text
+                  style={[styles.requestTitle, { color: colors.textPrimary }]}
+                >
+                  {item.title}
+                </Text>
 
-                <Text style={styles.description}>
+                <Text
+                  style={[styles.description, { color: colors.textSecondary }]}
+                >
                   {item.description}
                 </Text>
 
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>📍 Location</Text>
-                  <Text style={styles.infoValue}>{item.location}</Text>
-                </View>
+                <View
+                  style={[
+                    styles.metaBox,
+                    { backgroundColor: colors.background },
+                  ]}
+                >
+                  <View style={styles.infoRow}>
+                    <View style={styles.infoLabelRow}>
+                      <Ionicons
+                        name="location-outline"
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.infoLabel,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        Location
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.infoValue, { color: colors.textPrimary }]}
+                    >
+                      {item.location}
+                    </Text>
+                  </View>
 
-                <View style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>📅 Needed Date</Text>
-                  <Text style={styles.infoValue}>{item.neededDate}</Text>
+                  <View style={styles.infoRow}>
+                    <View style={styles.infoLabelRow}>
+                      <Ionicons
+                        name="calendar-outline"
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.infoLabel,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        Needed
+                      </Text>
+                    </View>
+                    <Text
+                      style={[styles.infoValue, { color: colors.textPrimary }]}
+                    >
+                      {item.neededDate}
+                    </Text>
+                  </View>
                 </View>
 
                 {item.acceptedByName && (
-                  <View style={styles.helperBox}>
-                    <Text style={styles.helperText}>
-                      🤝 Accepted by: {item.acceptedByName}
-                    </Text>
+                  <View
+                    style={[
+                      styles.helperBox,
+                      { backgroundColor: colors.successSoft },
+                    ]}
+                  >
+                    <View style={styles.iconTextRow}>
+                      <FontAwesome5
+                        name="hands-helping"
+                        size={14}
+                        color={colors.success}
+                      />
+                      <Text
+                        style={[styles.helperText, { color: colors.success }]}
+                      >
+                        Accepted by: {item.acceptedByName}
+                      </Text>
+                    </View>
                   </View>
                 )}
 
@@ -225,7 +333,10 @@ export default function MyRequestsScreen() {
                   item.id && (
                     <View style={styles.commRow}>
                       <TouchableOpacity
-                        style={styles.contactButton}
+                        style={[
+                          styles.contactButton,
+                          { backgroundColor: colors.secondarySoft },
+                        ]}
                         onPress={() =>
                           router.push({
                             pathname: '/contact-details',
@@ -233,13 +344,28 @@ export default function MyRequestsScreen() {
                           })
                         }
                       >
-                        <Text style={styles.contactButtonText}>
-                          📞 Contact Details
-                        </Text>
+                        <View style={styles.iconTextRow}>
+                          <Ionicons
+                            name="call-outline"
+                            size={15}
+                            color={colors.textPrimary}
+                          />
+                          <Text
+                            style={[
+                              styles.contactButtonText,
+                              { color: colors.textPrimary },
+                            ]}
+                          >
+                            Contact Details
+                          </Text>
+                        </View>
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        style={styles.chatButton}
+                        style={[
+                          styles.chatButton,
+                          { backgroundColor: colors.primarySoft },
+                        ]}
                         onPress={() =>
                           router.push({
                             pathname: '/chat',
@@ -247,7 +373,21 @@ export default function MyRequestsScreen() {
                           })
                         }
                       >
-                        <Text style={styles.chatButtonText}>💬 Chat</Text>
+                        <View style={styles.iconTextRow}>
+                          <Ionicons
+                            name="chatbubble-outline"
+                            size={15}
+                            color={colors.primary}
+                          />
+                          <Text
+                            style={[
+                              styles.chatButtonText,
+                              { color: colors.primary },
+                            ]}
+                          >
+                            Chat
+                          </Text>
+                        </View>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -255,25 +395,43 @@ export default function MyRequestsScreen() {
                 {item.status === 'OPEN' && (
                   <View style={styles.actionRow}>
                     <TouchableOpacity
-                      style={styles.editButton}
+                      style={[
+                        styles.editButton,
+                        { backgroundColor: colors.primarySoft },
+                      ]}
                       onPress={() => handleEdit(item)}
                       disabled={deletingId === item.id}
                     >
-                      <Text style={styles.editButtonText}>Edit</Text>
+                      <Text
+                        style={[
+                          styles.editButtonText,
+                          { color: colors.primary },
+                        ]}
+                      >
+                        Edit
+                      </Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                       style={[
                         styles.deleteButton,
+                        { backgroundColor: colors.dangerSoft },
                         deletingId === item.id && styles.disabledButton,
                       ]}
                       onPress={() => handleDelete(item)}
                       disabled={deletingId === item.id}
                     >
                       {deletingId === item.id ? (
-                        <ActivityIndicator color="#E04B59" size="small" />
+                        <ActivityIndicator color={colors.danger} size="small" />
                       ) : (
-                        <Text style={styles.deleteButtonText}>Delete</Text>
+                        <Text
+                          style={[
+                            styles.deleteButtonText,
+                            { color: colors.danger },
+                          ]}
+                        >
+                          Delete
+                        </Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -283,6 +441,7 @@ export default function MyRequestsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.completeButton,
+                      { backgroundColor: colors.primary },
                       completingId === item.id && styles.disabledButton,
                     ]}
                     onPress={() => handleComplete(item)}
@@ -292,7 +451,7 @@ export default function MyRequestsScreen() {
                       <ActivityIndicator color="#FFFFFF" />
                     ) : (
                       <Text style={styles.completeButtonText}>
-                        Mark as Completed ✓
+                        Mark as Completed
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -300,24 +459,49 @@ export default function MyRequestsScreen() {
 
                 {item.status === 'COMPLETED' && (
                   <View style={styles.completedSection}>
-                    <View style={styles.completedBox}>
-                      <Text style={styles.completedText}>
-                        ✅ Request Completed
-                      </Text>
+                    <View
+                      style={[
+                        styles.completedBox,
+                        { backgroundColor: colors.primarySoft },
+                      ]}
+                    >
+                      <View style={styles.iconTextRow}>
+                        <Ionicons
+                          name="checkmark-circle"
+                          size={16}
+                          color={colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.completedText,
+                            { color: colors.primary },
+                          ]}
+                        >
+                          Request Completed
+                        </Text>
+                      </View>
                     </View>
 
                     <TouchableOpacity
                       style={[
                         styles.deleteButtonFull,
+                        { backgroundColor: colors.dangerSoft },
                         deletingId === item.id && styles.disabledButton,
                       ]}
                       onPress={() => handleDelete(item)}
                       disabled={deletingId === item.id}
                     >
                       {deletingId === item.id ? (
-                        <ActivityIndicator color="#E04B59" size="small" />
+                        <ActivityIndicator color={colors.danger} size="small" />
                       ) : (
-                        <Text style={styles.deleteButtonText}>Delete</Text>
+                        <Text
+                          style={[
+                            styles.deleteButtonText,
+                            { color: colors.danger },
+                          ]}
+                        >
+                          Delete
+                        </Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -327,6 +511,8 @@ export default function MyRequestsScreen() {
           )}
         </ScrollView>
       )}
+
+      <BottomNavBar activeTab="requests" />
     </View>
   );
 }
@@ -334,49 +520,41 @@ export default function MyRequestsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F7FF',
   },
-  header: {
-    paddingHorizontal: 22,
-    paddingTop: 55,
-    paddingBottom: 15,
+  navyHeader: {
+    paddingTop: 54,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
   },
   backButton: {
-    color: '#5146E5',
-    fontSize: 16,
-    fontWeight: 'bold',
+    color: '#F5820B',
+    fontSize: 15,
+    fontWeight: '700',
   },
-  logo: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#5146E5',
+  headerTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
   },
-  heading: {
-    paddingHorizontal: 22,
-    paddingVertical: 15,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#20244A',
-  },
-  subtitle: {
+  headerLink: {
+    color: '#F5820B',
     fontSize: 14,
-    color: '#777',
-    marginTop: 8,
+    fontWeight: '700',
   },
   list: {
     paddingHorizontal: 20,
-    paddingBottom: 30,
+    paddingTop: 14,
+    paddingBottom: 24,
   },
   count: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#5146E5',
-    marginBottom: 15,
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 12,
   },
   center: {
     flex: 1,
@@ -384,177 +562,152 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#777',
     marginTop: 12,
   },
   requestCard: {
-    backgroundColor: '#FFFFFF',
-    padding: 20,
-    borderRadius: 18,
-    marginBottom: 15,
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 14,
     elevation: 3,
   },
   cardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   category: {
-    color: '#5146E5',
-    backgroundColor: '#EEEDFF',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: 20,
-    fontWeight: 'bold',
+    fontWeight: '700',
     fontSize: 12,
   },
   status: {
     fontSize: 12,
-    fontWeight: 'bold',
-  },
-  openStatus: {
-    color: '#159B78',
-  },
-  acceptedStatus: {
-    color: '#D97706',
-  },
-  completedStatus: {
-    color: '#5146E5',
+    fontWeight: '700',
   },
   requestTitle: {
-    color: '#20244A',
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 8,
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 6,
   },
   description: {
-    color: '#777',
     fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 15,
+    lineHeight: 20,
+    marginBottom: 12,
+  },
+  metaBox: {
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
   },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 10,
     gap: 10,
   },
   infoLabel: {
-    color: '#777',
     fontSize: 13,
     flex: 1,
   },
   infoValue: {
-    color: '#20244A',
     fontSize: 13,
     fontWeight: '600',
     flex: 1,
     textAlign: 'right',
   },
   helperBox: {
-    backgroundColor: '#E9F8F2',
     padding: 12,
-    borderRadius: 10,
-    marginTop: 15,
+    borderRadius: 12,
+    marginTop: 12,
   },
   helperText: {
-    color: '#159B78',
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 13,
   },
   emptyCard: {
-    backgroundColor: '#FFFFFF',
     padding: 30,
-    borderRadius: 18,
+    borderRadius: 20,
+    borderWidth: 1,
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 16,
   },
   emptyIcon: {
-    fontSize: 45,
-    marginBottom: 15,
+    fontSize: 42,
+    marginBottom: 12,
   },
   emptyTitle: {
-    fontSize: 19,
-    fontWeight: 'bold',
-    color: '#20244A',
+    fontSize: 18,
+    fontWeight: '800',
   },
   emptyDescription: {
-    color: '#777',
     textAlign: 'center',
-    lineHeight: 21,
-    marginTop: 10,
+    lineHeight: 20,
+    marginTop: 8,
   },
   createButton: {
-    backgroundColor: '#5146E5',
     paddingHorizontal: 20,
     paddingVertical: 13,
-    borderRadius: 10,
-    marginTop: 20,
+    borderRadius: 12,
+    marginTop: 18,
   },
   createButtonText: {
     color: '#FFFFFF',
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 18,
+    marginTop: 14,
   },
   editButton: {
     flex: 1,
-    backgroundColor: '#EEEDFF',
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
   },
   editButtonText: {
-    color: '#5146E5',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   deleteButton: {
     flex: 1,
-    backgroundColor: '#FEE2E2',
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
   },
   deleteButtonFull: {
-    backgroundColor: '#FEE2E2',
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 10,
   },
   deleteButtonText: {
-    color: '#E04B59',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   completeButton: {
-    backgroundColor: '#5146E5',
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 14,
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 12,
   },
   completeButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   completedSection: {
-    marginTop: 14,
+    marginTop: 12,
   },
   completedBox: {
-    backgroundColor: '#EEEDFF',
     padding: 12,
-    borderRadius: 10,
+    borderRadius: 12,
   },
   completedText: {
-    color: '#5146E5',
-    fontWeight: '600',
+    fontWeight: '700',
     fontSize: 13,
   },
   disabledButton: {
@@ -563,30 +716,38 @@ const styles = StyleSheet.create({
   commRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 14,
+    marginTop: 12,
   },
   contactButton: {
     flex: 1,
-    backgroundColor: '#E9F8F2',
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
   },
   contactButtonText: {
-    color: '#159B78',
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
   chatButton: {
     flex: 1,
-    backgroundColor: '#EEEDFF',
     paddingVertical: 12,
     borderRadius: 12,
     alignItems: 'center',
   },
   chatButtonText: {
-    color: '#5146E5',
     fontSize: 13,
-    fontWeight: 'bold',
+    fontWeight: '700',
+  },
+  infoLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  iconTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
   },
 });
