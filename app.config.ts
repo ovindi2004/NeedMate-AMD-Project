@@ -1,3 +1,4 @@
+
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
@@ -5,12 +6,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     process.env.GOOGLE_MAPS_ANDROID_API_KEY ||
     process.env.GOOGLE_MAPS_API_KEY ||
     undefined;
+
   const iosGoogleMapsApiKey =
     process.env.GOOGLE_MAPS_IOS_API_KEY ||
     process.env.GOOGLE_MAPS_API_KEY ||
     undefined;
 
   const existingPlugins = config.plugins ?? [];
+
   const hasMapsPlugin = existingPlugins.some((plugin) =>
     Array.isArray(plugin)
       ? plugin[0] === 'react-native-maps'
@@ -32,6 +35,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: config.name ?? 'needMate',
     slug: config.slug ?? 'needMate',
-    plugins: hasMapsPlugin ? existingPlugins : [...existingPlugins, mapsPlugin],
+
+    android: {
+      ...config.android,
+      package: config.android?.package ?? 'com.ovindijayawardena.needmate',
+    },
+
+    plugins: hasMapsPlugin
+      ? existingPlugins
+      : [...existingPlugins, mapsPlugin],
   };
 };
