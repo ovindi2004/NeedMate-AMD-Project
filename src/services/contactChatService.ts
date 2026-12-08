@@ -145,17 +145,143 @@ export const ensureConversation = async (
   }
 };
 
+const readImageAsBlob = async (imageUri: string): Promise<Blob> => {
+  try {
+    const response = await fetch(imageUri);
+    if (response.ok) {
+      const blob = await response.blob();
+      if (blob && blob.size > 0) {
+        return blob;
+      }
+      (blob as Blob & { close?: () => void }).close?.();
+    }
+  } catch {
+    // Fall back to XMLHttpRequest for local file:// or content:// URIs on React Native.
+  }
+
+  return await new Promise<Blob>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.onload = () => {
+      if (xhr.response && xhr.response.size > 0) {
+        resolve(xhr.response as Blob);
+      } else {
+        reject(new Error('Unable to read the selected image file.'));
+      }
+    };
+    xhr.onerror = () => {
+      reject(new Error('Unable to read the selected image file.'));
+    };
+    xhr.responseType = 'blob';
+    xhr.open('GET', imageUri, true);
+    xhr.send(null);
+  });
+};
+
+const uploadToCloudinary = async (
+  imageUri: string,
+  cloudName: string,
+  uploadPreset: string
+): Promise<string> => {
+  const formData = new FormData();
+  const isWebDataOrBlobUri =
+    imageUri.startsWith('data:') || imageUri.startsWith('blob:');
+
+  if (isWebDataOrBlobUri) {
+    const blob = await readImageAsBlob(imageUri);
+    formData.append('file', blob, `chat-${Date.now()}.jpg`);
+  } else {
+    const uriParts = imageUri.split('.');
+    const rawExt =
+      uriParts.length > 1
+        ? uriParts[uriParts.length - 1].split('?')[0].toLowerCase()
+        : 'jpg';
+    const ext = rawExt === 'png' || rawExt === 'webp' ? rawExt : 'jpg';
+    const mimeType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+
+    formData.append('file', {
+      uri: imageUri,
+      type: mimeType,
+      name: `chat-${Date.now()}.${ext}`,
+    } as unknown as Blob);
+  }
+
+  formData.append('upload_preset', uploadPreset);
+  formData.append('folder', 'needmate/chat');
+
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+    {
+      method: 'POST',
+      body: formData,
+    }
+  );
+
+  const data = (await response.json().catch(() => null)) as
+    | { secure_url?: string; error?: { message?: string } }
+    | null;
+
+  if (!response.ok || !data?.secure_url) {
+    throw new Error(
+      data?.error?.message ||
+        'Image upload failed on Cloudinary. Check your cloud name and unsigned upload preset.'
+    );
+  }
+
+  return data.secure_url;
+};
+
+const mapFirebaseStorageError = (error: unknown): Error => {
+  const err = error as { code?: string; message?: string } | null;
+  const code = err?.code || '';
+
+  if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') {
+    return new Error(
+      'Photo upload was blocked by Firebase Storage rules. Deploy storage.rules or configure Cloudinary in .env.'
+    );
+  }
+
+  if (
+    code === 'storage/bucket-not-found' ||
+    code === 'storage/project-not-found' ||
+    code === 'storage/unknown'
+  ) {
+    return new Error(
+      'Firebase Storage is not provisioned (requires Blaze billing plan in Firebase Console). Enable Firebase Storage or configure Cloudinary in .env for free image uploads.'
+    );
+  }
+
+  if (code === 'storage/quota-exceeded') {
+    return new Error('Firebase Storage quota exceeded.');
+  }
+
+  if (code === 'storage/canceled') {
+    return new Error('Photo upload was canceled.');
+  }
+
+  return new Error(
+    err?.message || 'Unable to upload photo. Please check your connection and storage configuration.'
+  );
+};
+
 export const uploadChatImage = async (
   requestId: string,
   senderId: string,
   imageUri: string
 ): Promise<string> => {
-  const response = await fetch(imageUri);
-  if (!response.ok) {
-    throw new Error('Unable to read the selected image file.');
+  const cloudinaryCloudName =
+    process.env.EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME?.trim() || '';
+  const cloudinaryUploadPreset =
+    process.env.EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim() || '';
+
+  if (cloudinaryCloudName && cloudinaryUploadPreset) {
+    return uploadToCloudinary(
+      imageUri,
+      cloudinaryCloudName,
+      cloudinaryUploadPreset
+    );
   }
 
-  const blob = await response.blob();
+  const blob = await readImageAsBlob(imageUri);
   const maxBytes = 10 * 1024 * 1024;
   if (blob.size > maxBytes) {
     (blob as Blob & { close?: () => void }).close?.();
@@ -174,6 +300,8 @@ export const uploadChatImage = async (
   try {
     await uploadBytes(storageRef, blob, { contentType });
     return await getDownloadURL(storageRef);
+  } catch (error) {
+    throw mapFirebaseStorageError(error);
   } finally {
     (blob as Blob & { close?: () => void }).close?.();
   }

@@ -143,14 +143,6 @@ export default function ContactDetailsScreen() {
 
     const telUrl = `tel:${cleaned}`;
     try {
-      const supported = await Linking.canOpenURL(telUrl);
-      if (!supported) {
-        showAlert(
-          'Dialer Unavailable',
-          `Cannot open the phone dialer on this device. Phone number: ${otherPhone}`
-        );
-        return;
-      }
       await Linking.openURL(telUrl);
     } catch {
       showAlert(

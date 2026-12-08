@@ -29,11 +29,12 @@ import {
   sendChatMessage,
   sendImageMessage,
   subscribeToMessages,
+  syncParticipantContact,
 } from '@/services/contactChatService';
 import { getRequestById } from '@/services/requestService';
 import type { ChatMessage } from '@/types/chat';
 import type { HelpRequest } from '@/types/request';
-import { showAlert } from '@/utils/alert';
+import { showAlert, showConfirm } from '@/utils/alert';
 import {
   formatCoordinates,
   formatReadableAddress,
@@ -117,6 +118,15 @@ export default function ChatScreen() {
         setRequest(fetchedRequest);
         await ensureConversation(fetchedRequest);
 
+        // Best-effort contact sync so Voice Call works without opening Contact & Details first.
+        const fallbackName =
+          user.displayName || user.email || 'NeedMate User';
+        void syncParticipantContact(
+          fetchedRequest,
+          user.uid,
+          fallbackName
+        ).catch(() => null);
+
         if (!isMounted) return;
 
         unsubscribe = subscribeToMessages(
@@ -173,6 +183,22 @@ export default function ChatScreen() {
     scrollToEnd();
   }, [scrollToEnd]);
 
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    let active = true;
+    void ImagePicker.getPendingResultAsync()
+      .then((pending) => {
+        if (!active || !pending || 'code' in pending) return;
+        if (!pending.canceled && pending.assets?.[0]?.uri) {
+          setSelectedImageUri(pending.assets[0].uri);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   if (!authLoading && !user) {
     return <Redirect href="/" />;
   }
@@ -193,7 +219,7 @@ export default function ChatScreen() {
       if (!phone) {
         showAlert(
           'Phone Unavailable',
-          `${otherName} has not added a phone number yet.`
+          `${otherName} has not added a phone number yet. You can check Contact & Details or message them in Chat.`
         );
         return;
       }
@@ -205,12 +231,11 @@ export default function ChatScreen() {
       }
 
       const telUrl = `tel:${cleaned}`;
-      const supported = await Linking.canOpenURL(telUrl);
-      if (!supported) {
+      try {
+        await Linking.openURL(telUrl);
+      } catch {
         showAlert('Dialer Unavailable', `Phone number: ${phone}`);
-        return;
       }
-      await Linking.openURL(telUrl);
     } catch {
       showAlert('Call Failed', 'Unable to open phone dialer.');
     }
@@ -218,24 +243,55 @@ export default function ChatScreen() {
 
   const handleVideoCallNotice = () => {
     showAlert(
-      'Video Calling',
-      'Video calling is not enabled in this version. Use the Call button or Chat to coordinate.'
+      'Video Calling Unavailable',
+      'In-app video calling is not configured yet (requires a calling SDK such as Agora, ZegoCloud, Daily, or WebRTC signaling). Please use the phone Call button or Chat to coordinate.'
     );
   };
 
   const handlePickFromGallery = async () => {
     if (pickingImage || sending) return;
 
+    if (Platform.OS === 'web') {
+      try {
+        const result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          quality: 0.7,
+        });
+        if (!result.canceled && result.assets?.[0]?.uri) {
+          setSelectedImageUri(result.assets[0].uri);
+        }
+      } catch (error: any) {
+        showAlert(
+          'Gallery Error',
+          error?.message || 'Unable to select an image from gallery.'
+        );
+      }
+      return;
+    }
+
     try {
       setPickingImage(true);
-      const permission =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const existing = await ImagePicker.getMediaLibraryPermissionsAsync();
+      const permission = existing.granted
+        ? existing
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
       if (!permission.granted) {
-        showAlert(
-          'Permission Required',
-          'Please allow photo library access in your device settings to select an image.'
-        );
+        if (!permission.canAskAgain) {
+          showConfirm(
+            'Permission Required',
+            'Photo library access is disabled. Open device settings to allow photo access for NeedMate.',
+            () => {
+              void Linking.openSettings();
+            },
+            'Open Settings'
+          );
+        } else {
+          showAlert(
+            'Permission Required',
+            'Please allow photo library access to select an image.'
+          );
+        }
         return;
       }
 
@@ -261,15 +317,47 @@ export default function ChatScreen() {
   const handleCaptureFromCamera = async () => {
     if (pickingImage || sending) return;
 
+    if (Platform.OS === 'web') {
+      try {
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          quality: 0.7,
+        });
+        if (!result.canceled && result.assets?.[0]?.uri) {
+          setSelectedImageUri(result.assets[0].uri);
+        }
+      } catch (error: any) {
+        showAlert(
+          'Camera Error',
+          error?.message || 'Unable to capture a photo with the camera.'
+        );
+      }
+      return;
+    }
+
     try {
       setPickingImage(true);
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      const existing = await ImagePicker.getCameraPermissionsAsync();
+      const permission = existing.granted
+        ? existing
+        : await ImagePicker.requestCameraPermissionsAsync();
 
       if (!permission.granted) {
-        showAlert(
-          'Permission Required',
-          'Please allow camera access in your device settings to take a photo.'
-        );
+        if (!permission.canAskAgain) {
+          showConfirm(
+            'Permission Required',
+            'Camera access is disabled. Open device settings to allow camera access for NeedMate.',
+            () => {
+              void Linking.openSettings();
+            },
+            'Open Settings'
+          );
+        } else {
+          showAlert(
+            'Permission Required',
+            'Please allow camera access to take a photo.'
+          );
+        }
         return;
       }
 
