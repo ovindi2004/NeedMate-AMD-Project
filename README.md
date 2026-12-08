@@ -1,56 +1,174 @@
-# Welcome to your Expo app 👋
+# NeedMate – Community Help Request App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Helping Hands, Stronger Communities.**
 
-## Get started
+NeedMate is a cross-platform mobile application developed using React Native and Expo. It connects people who need help with community members who are willing to help.
 
-1. Install dependencies
+Users can create help requests, explore available requests, accept requests, manage their own requests, and communicate with other users.
 
-   ```bash
-   npm install
-   ```
+## Features
 
-2. Start the app
+- **User Authentication** – Register, login, and logout using Firebase Authentication.
+- **Create Help Requests** – Create requests with titles, descriptions, categories, and locations.
+- **Browse Requests** – Explore help requests created by other users.
+- **Request Management** – Create, read, update, and delete help requests.
+- **Request Acceptance** – Allow community members to accept available requests.
+- **Request Status Management** – Manage accepted and completed requests.
+- **Real-time Chat** – Communicate with other users through the chat functionality.
+- **Location Selection** – Select help request locations using Google Maps.
+- **State Management** – Manage application data using React Context API.
+- **REST API Integration** – Retrieve and create help requests using the Firestore REST API.
+- **Light and Dark Themes** – Support different appearance preferences.
 
-   ```bash
-   npx expo start
-   ```
+## Technologies Used
 
-In the output, you'll find options to open the app in a
+| Technology | Purpose |
+|---|---|
+| React Native | Mobile application development |
+| Expo SDK 58 | Cross-platform development |
+| TypeScript | Type-safe development |
+| Expo Router | Application navigation |
+| Firebase Authentication | User authentication |
+| Cloud Firestore | Persistent data storage |
+| Firebase SDK | Firebase integration |
+| React Context API | Global state management |
+| Firestore REST API | RESTful API integration |
+| AsyncStorage | Authentication persistence |
+| React Native Maps | Map integration |
+| Expo Location | Location services |
+| Expo Image Picker | Image selection |
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Project Structure
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+needMate/
+├── src/
+│   ├── app/          # Application screens and routes
+│   ├── components/   # Reusable UI components
+│   ├── context/      # Global state management
+│   ├── firebase/     # Firebase configuration
+│   ├── services/     # API and application services
+│   ├── types/        # TypeScript types
+│   ├── constants/    # Application constants
+│   └── hooks/        # Custom hooks
+├── assets/           # Images, icons and other assets
+├── app.config.ts     # Expo configuration
+├── eas.json          # EAS Build configuration
+├── package.json
+└── README.md
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Prerequisites
 
-### Other setup steps
+Before running the project, install:
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- Node.js
+- npm
+- Expo CLI (available through npx)
+- Expo Go or an Android development environment
 
-## Learn more
+## Installation and Setup
 
-To learn more about developing your project with Expo, look at the following resources:
+### 1. Clone the Repository
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+git clone https://github.com/ovindi2004/NeedMate-AMD-Project.git
+```
 
-## Join the community
+### 2. Navigate to the Project Directory
 
-Join our community of developers creating universal apps.
+```bash
+cd NeedMate-AMD-Project
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 3. Install Dependencies
+
+```bash
+npm install
+```
+
+### 4. Configure Firebase
+
+1. Create a Firebase project using the [Firebase Console](https://console.firebase.google.com/).
+2. Enable Firebase Authentication and configure the required sign-in provider.
+3. Create a Cloud Firestore database.
+4. Configure appropriate Firestore security rules.
+5. Add your Firebase project configuration to:
+
+```text
+src/firebase/config.ts
+```
+
+Replace the existing Firebase configuration values with the configuration from your own Firebase project.
+
+### 5. Configure Google Maps (Optional)
+
+Copy `.env.example` to `.env` and add your Google Maps API key if you want to use native Google Maps functionality.
+
+```env
+GOOGLE_MAPS_API_KEY=YOUR_GOOGLE_MAPS_API_KEY
+```
+
+Platform-specific keys can also be configured:
+
+```env
+GOOGLE_MAPS_ANDROID_API_KEY=YOUR_ANDROID_MAPS_API_KEY
+GOOGLE_MAPS_IOS_API_KEY=YOUR_IOS_MAPS_API_KEY
+```
+
+Do not commit your `.env` file or private credentials to GitHub.
+
+## Running the Application
+
+Start the Expo development server:
+
+```bash
+npx expo start
+```
+
+Run on the web:
+
+```bash
+npx expo start --web
+```
+
+For Windows users, use `npx.cmd` if PowerShell execution policies prevent running npm scripts.
+
+## Android APK Build
+
+This project uses Expo Application Services (EAS) for Android builds.
+
+Build an APK using the preview profile:
+
+```bash
+npx eas-cli build --platform android --profile preview
+```
+
+The generated APK can be downloaded from the EAS build page after the build is completed.
+
+## REST API Integration
+
+NeedMate integrates with the Cloud Firestore REST API to perform data operations.
+
+Implemented REST API operations include:
+
+- **GET** – Retrieve available help requests.
+- **POST** – Create new help requests.
+
+Firebase Authentication is used to obtain the authentication token for authorized API requests.
+
+## GitHub Repository
+
+[NeedMate – AMD Project](https://github.com/ovindi2004/NeedMate-AMD-Project)
+
+## Academic Information
+
+- **Programme:** Graduate Diploma in Software Engineering
+- **Module:** ITS 2127 – Advanced Mobile Developer
+- **Assignment:** Final Examination Assignment
+- **Project:** NeedMate – Community Help Request App
+- **Development Framework:** React Native Expo
+
+## Author
+
+Developed as an academic project for the Advanced Mobile Developer module.
