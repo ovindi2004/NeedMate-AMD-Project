@@ -223,7 +223,7 @@ export default function CreateRequestScreen() {
                   { backgroundColor: colors.primarySoft },
                 ]}
               >
-                <Ionicons name="camera" size={28} color={colors.secondary} />
+                <Ionicons name="camera" size={28} color={colors.primary} />
               </View>
               <Text style={[styles.uploadTitle, { color: colors.textPrimary }]}>
                 Upload Photo

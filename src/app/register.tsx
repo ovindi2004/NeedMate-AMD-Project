@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Link, router } from 'expo-router';
 
 import { CustomButton } from '@/components/CustomButton';
@@ -72,23 +74,28 @@ export default function RegisterScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View
-          style={[
-            styles.navyHeader,
-            { backgroundColor: colors.headerBackground },
-          ]}
+        <LinearGradient
+          colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.navyHeader}
         >
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.backText}>← Back</Text>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={styles.backRow}
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+            <Text style={styles.backText}>Back</Text>
           </TouchableOpacity>
           <Text style={styles.brand}>
-            Need<Text style={{ color: colors.primary }}>Mate</Text>
+            Need<Text style={{ color: colors.accent }}>Mate</Text>
           </Text>
           <Text style={styles.heading}>Create Account</Text>
           <Text style={styles.subtitle}>
             Join our community and help someone today.
           </Text>
-        </View>
+        </LinearGradient>
 
         <View
           style={[
@@ -102,6 +109,7 @@ export default function RegisterScreen() {
           <CustomInput
             label="Full Name"
             placeholder="Enter your name"
+            leftIcon="person-outline"
             value={name}
             onChangeText={setName}
           />
@@ -109,6 +117,7 @@ export default function RegisterScreen() {
           <CustomInput
             label="Phone Number"
             placeholder="Enter your phone number (e.g. +94771234567)"
+            leftIcon="call-outline"
             value={phone}
             onChangeText={setPhone}
             keyboardType="phone-pad"
@@ -117,6 +126,7 @@ export default function RegisterScreen() {
           <CustomInput
             label="Email Address"
             placeholder="Enter your email"
+            leftIcon="mail-outline"
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -126,6 +136,7 @@ export default function RegisterScreen() {
           <CustomInput
             label="Password"
             placeholder="Create a password (min. 6 characters)"
+            leftIcon="lock-closed-outline"
             value={password}
             onChangeText={setPassword}
             isPassword
@@ -168,11 +179,16 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
   },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 16,
+  },
   backText: {
-    color: '#F5820B',
+    color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
-    marginBottom: 18,
   },
   brand: {
     fontSize: 24,

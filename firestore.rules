@@ -311,7 +311,19 @@ service cloud.firestore {
             )
           );
 
-        allow update, delete: if false;
+        allow update: if isAcceptedParticipant(requestId)
+          && isConversationMember(requestId)
+          && resource.data.senderId != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status',
+            'deliveredAt',
+            'readAt'
+          ])
+          && request.resource.data.status in ['delivered', 'read']
+          && (!('deliveredAt' in request.resource.data) || isNonEmptyString(request.resource.data.deliveredAt))
+          && (!('readAt' in request.resource.data) || isNonEmptyString(request.resource.data.readAt));
+
+        allow delete: if false;
       }
     }
 

@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 
 import { useAuth } from '@/context/AuthContext';
@@ -117,12 +118,12 @@ export default function NotificationsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Navy Header */}
-      <View
-        style={[
-          styles.navyHeader,
-          { backgroundColor: colors.headerBackground },
-        ]}
+      {/* Purple Gradient Header */}
+      <LinearGradient
+        colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.navyHeader}
       >
         <TouchableOpacity
           onPress={() => router.back()}
@@ -136,7 +137,7 @@ export default function NotificationsScreen() {
           <Text style={styles.headerTitle}>Notifications</Text>
           {unreadCount > 0 && (
             <View
-              style={[styles.headerPill, { backgroundColor: colors.primary }]}
+              style={[styles.headerPill, { backgroundColor: colors.accent }]}
             >
               <Text style={styles.headerPillText}>{unreadCount} new</Text>
             </View>
@@ -155,7 +156,7 @@ export default function NotificationsScreen() {
         ) : (
           <View style={styles.headerRightSpacer} />
         )}
-      </View>
+      </LinearGradient>
 
       {authLoading || loading ? (
         <View style={styles.center}>

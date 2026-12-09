@@ -108,7 +108,7 @@ export default function LoginScreen() {
               href="/register"
               style={[styles.link, { color: colors.primary }]}
             >
-              Register
+              Sign Up
             </Link>
           </View>
         </View>
@@ -118,7 +118,7 @@ export default function LoginScreen() {
           <View
             style={[
               styles.bottomWaveOrange,
-              { backgroundColor: colors.primary },
+              { backgroundColor: colors.accent },
             ]}
           />
           <View

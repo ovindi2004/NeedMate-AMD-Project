@@ -8,6 +8,7 @@ import {
   query,
   setDoc,
   updateDoc,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
@@ -15,7 +16,12 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from '@/firebase/config';
 import { getUserProfile } from '@/services/authService';
 import { createNotification } from '@/services/notificationService';
-import type { ChatMessage, Conversation, RequestContact } from '@/types/chat';
+import type {
+  ChatMessage,
+  Conversation,
+  MessageStatus,
+  RequestContact,
+} from '@/types/chat';
 import type { HelpRequest } from '@/types/request';
 
 export const isAuthorizedForRequestCommunication = (
@@ -546,7 +552,8 @@ export const sendChatMessage = async (
   requestId: string,
   senderId: string,
   senderName: string,
-  text: string
+  text: string,
+  clientId?: string
 ): Promise<void> => {
   const trimmedText = text.trim();
   if (!trimmedText) {
@@ -567,6 +574,8 @@ export const sendChatMessage = async (
     senderName: senderName || 'User',
     type: 'text',
     text: trimmedText,
+    status: 'sent',
+    ...(clientId ? { clientId } : {}),
     createdAt: now,
   });
 
@@ -590,7 +599,8 @@ export const sendImageMessage = async (
   senderId: string,
   senderName: string,
   imageUri: string,
-  caption = ''
+  caption = '',
+  clientId?: string
 ): Promise<void> => {
   const imageUrl = await uploadChatImage(requestId, senderId, imageUri);
   const trimmedCaption = caption.trim();
@@ -609,6 +619,8 @@ export const sendImageMessage = async (
     type: 'image',
     text: trimmedCaption,
     imageUrl,
+    status: 'sent',
+    ...(clientId ? { clientId } : {}),
     createdAt: now,
   });
 
@@ -639,15 +651,93 @@ export const subscribeToMessages = (
 
   return onSnapshot(
     messagesQuery,
+    { includeMetadataChanges: true },
     (snapshot) => {
-      const items = snapshot.docs.map((document) => ({
-        id: document.id,
-        ...document.data(),
-      })) as ChatMessage[];
+      const items = snapshot.docs.map((document) => {
+        const raw = document.data() as ChatMessage;
+        const resolvedStatus: MessageStatus = document.metadata.hasPendingWrites
+          ? 'sending'
+          : raw.status || 'sent';
+
+        return {
+          ...raw,
+          id: document.id,
+          status: resolvedStatus,
+        };
+      });
       onMessages(items);
     },
     (error) => {
       onError(error);
     }
   );
+};
+
+const commitMessageReceiptUpdates = async (
+  requestId: string,
+  updates: { id: string; data: Record<string, string> }[]
+): Promise<void> => {
+  if (updates.length === 0) return;
+
+  // Firestore batches support up to 500 operations per commit.
+  for (let i = 0; i < updates.length; i += 450) {
+    const chunk = updates.slice(i, i + 450);
+    const batch = writeBatch(db);
+    for (const item of chunk) {
+      batch.update(
+        doc(db, 'conversations', requestId, 'messages', item.id),
+        item.data
+      );
+    }
+    await batch.commit();
+  }
+};
+
+export const markConversationMessagesDelivered = async (
+  requestId: string,
+  currentUserId: string,
+  messages: ChatMessage[]
+): Promise<void> => {
+  const now = new Date().toISOString();
+  const updates = messages
+    .filter(
+      (msg) =>
+        Boolean(msg.id) &&
+        msg.senderId !== currentUserId &&
+        (!msg.status || msg.status === 'sent')
+    )
+    .map((msg) => ({
+      id: msg.id!,
+      data: {
+        status: 'delivered',
+        deliveredAt: now,
+      },
+    }));
+
+  await commitMessageReceiptUpdates(requestId, updates).catch(() => null);
+};
+
+export const markConversationMessagesRead = async (
+  requestId: string,
+  currentUserId: string,
+  messages: ChatMessage[]
+): Promise<void> => {
+  const now = new Date().toISOString();
+  const updates = messages
+    .filter(
+      (msg) =>
+        Boolean(msg.id) &&
+        msg.senderId !== currentUserId &&
+        msg.status !== 'read'
+    )
+    .map((msg) => ({
+      id: msg.id!,
+      data: {
+        status: 'read',
+        readAt: now,
+        ...(!msg.deliveredAt ? { deliveredAt: now } : {}),
+      },
+    }));
+
+  await commitMessageReceiptUpdates(requestId, updates).catch(() => null);
 };

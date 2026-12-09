@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
@@ -117,12 +118,12 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Deep Navy Header */}
-        <View
-          style={[
-            styles.headerContainer,
-            { backgroundColor: colors.headerBackground },
-          ]}
+        {/* Purple Gradient Header */}
+        <LinearGradient
+          colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.headerContainer}
         >
           <View style={styles.headerTopRow}>
             <TouchableOpacity
@@ -133,16 +134,18 @@ export default function HomeScreen() {
               <UserAvatar
                 name={displayName}
                 photoUrl={profilePhotoUrl}
-                size={44}
-                backgroundColor={colors.primary}
+                size={46}
+                backgroundColor={colors.accent}
                 textColor="#FFFFFF"
+                borderColor="rgba(255,255,255,0.4)"
+                borderWidth={2}
               />
               <View style={styles.greetingCol}>
                 <Text style={styles.greetingName} numberOfLines={1}>
-                  Hello, {displayName}!
+                  Hello, {displayName}! 👋
                 </Text>
                 <Text style={styles.headerSubtitle}>
-                  Let&apos;s make our community more helpful together.
+                  Let&apos;s help our community together.
                 </Text>
               </View>
             </TouchableOpacity>
@@ -152,10 +155,10 @@ export default function HomeScreen() {
               onPress={handleNotificationPress}
               accessibilityLabel="Notifications"
             >
-              <Ionicons name="notifications" size={22} color="#FFFFFF" />
+              <Ionicons name="notifications-outline" size={22} color="#FFFFFF" />
               {unreadCount > 0 && (
                 <View
-                  style={[styles.bellBadge, { backgroundColor: colors.danger }]}
+                  style={[styles.bellBadge, { backgroundColor: colors.accent }]}
                 >
                   <Text style={styles.bellBadgeText}>
                     {unreadCount > 9 ? '9+' : unreadCount}
@@ -164,35 +167,87 @@ export default function HomeScreen() {
               )}
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Overlapping 2-Column Quick Action Cards */}
-        <View style={styles.quickActionRow}>
-          <TouchableOpacity
-            style={[styles.quickCard, { backgroundColor: colors.primary }]}
-            onPress={() => router.push('/create-request')}
-            activeOpacity={0.88}
-          >
-            <View style={styles.quickIconWrap}>
-              <Ionicons name="add-circle" size={38} color="#FFFFFF" />
-            </View>
-            <Text style={styles.quickCardTitle}>Create{'\n'}Request</Text>
-          </TouchableOpacity>
+          {/* Two Gradient Stat Cards inside Header (matches reference) */}
+          <View style={styles.headerStatsRow}>
+            <TouchableOpacity
+              style={styles.headerStatShadow}
+              onPress={() => router.push('/my-requests')}
+              activeOpacity={0.88}
+            >
+              <LinearGradient
+                colors={[colors.primaryLight, colors.primary]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.headerStatCard}
+              >
+                <Ionicons name="paper-plane" size={22} color="#FFFFFF" />
+                <Text style={styles.headerStatLabel}>My Requests</Text>
+                <Text style={styles.headerStatNumber}>{myCount}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[
-              styles.quickCard,
-              { backgroundColor: colors.secondary },
-            ]}
-            onPress={() => router.push('/available-requests')}
-            activeOpacity={0.88}
-          >
-            <View style={styles.quickIconWrap}>
-              <Ionicons name="search" size={34} color="#FFFFFF" />
-            </View>
-            <Text style={styles.quickCardTitle}>Explore{'\n'}Requests</Text>
-          </TouchableOpacity>
-        </View>
+            <TouchableOpacity
+              style={styles.headerStatShadow}
+              onPress={() => router.push('/accepted-requests')}
+              activeOpacity={0.88}
+            >
+              <LinearGradient
+                colors={[colors.accentLight, colors.accent]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.headerStatCard}
+              >
+                <Ionicons name="checkmark-circle" size={24} color="#FFFFFF" />
+                <Text style={styles.headerStatLabel}>Accepted</Text>
+                <Text style={styles.headerStatNumber}>{acceptedCount}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        {/* Search Pill */}
+        <TouchableOpacity
+          style={[
+            styles.searchPill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+          onPress={() => router.push('/available-requests')}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="search" size={18} color={colors.textSecondary} />
+          <Text style={[styles.searchPlaceholder, { color: colors.textSecondary }]}>
+            Search for help...
+          </Text>
+        </TouchableOpacity>
+
+        {/* Purple Gradient Promo Banner */}
+        <LinearGradient
+          colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.promoHeroCard}
+        >
+          <View style={styles.promoHeroTextCol}>
+            <Text style={styles.promoHeroTitle}>Need Help?</Text>
+            <Text style={styles.promoHeroSubtitle}>
+              You&apos;re not alone! Post a request and connect nearby.
+            </Text>
+            <TouchableOpacity
+              style={styles.promoHeroCta}
+              onPress={() => router.push('/create-request')}
+              activeOpacity={0.88}
+            >
+              <Text style={styles.promoHeroCtaText}>Create Request →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.promoHeroIconWrap}>
+            <FontAwesome5 name="hands-helping" size={34} color={colors.accentLight} />
+          </View>
+        </LinearGradient>
 
         {missingPhone && (
           <View
@@ -252,17 +307,17 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Your Activity Header */}
+        {/* Quick Actions Header */}
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Your Activity
+            Quick Actions
           </Text>
           <TouchableOpacity
             style={styles.seeAllBtn}
-            onPress={() => router.push('/my-requests')}
+            onPress={() => router.push('/available-requests')}
           >
             <Text style={[styles.seeAllText, { color: colors.primary }]}>
-              See all
+              Explore All
             </Text>
             <Ionicons
               name="chevron-forward"
@@ -272,7 +327,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* 2-Column Activity Stat Cards */}
+        {/* 2-Column Quick Action Cards */}
         <View style={styles.statsRow}>
           <TouchableOpacity
             style={[
@@ -282,15 +337,17 @@ export default function HomeScreen() {
                 borderColor: colors.border,
               },
             ]}
-            onPress={() => router.push('/my-requests')}
+            onPress={() => router.push('/create-request')}
             activeOpacity={0.85}
           >
-            <Ionicons name="paper-plane" size={22} color={colors.primary} />
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              My Requests
+            <View style={[styles.actionBadge, { backgroundColor: colors.primarySoft }]}>
+              <Ionicons name="add-circle" size={24} color={colors.primary} />
+            </View>
+            <Text style={[styles.actionCardTitle, { color: colors.textPrimary }]}>
+              Create Request
             </Text>
-            <Text style={[styles.statNumber, { color: colors.textPrimary }]}>
-              {myCount}
+            <Text style={[styles.actionCardSub, { color: colors.textSecondary }]}>
+              Ask for community help
             </Text>
           </TouchableOpacity>
 
@@ -302,19 +359,17 @@ export default function HomeScreen() {
                 borderColor: colors.border,
               },
             ]}
-            onPress={() => router.push('/accepted-requests')}
+            onPress={() => router.push('/available-requests')}
             activeOpacity={0.85}
           >
-            <Ionicons
-              name="checkmark-circle"
-              size={24}
-              color={colors.success}
-            />
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
-              Accepted
+            <View style={[styles.actionBadge, { backgroundColor: colors.accentSoft }]}>
+              <Ionicons name="compass" size={24} color={colors.accent} />
+            </View>
+            <Text style={[styles.actionCardTitle, { color: colors.textPrimary }]}>
+              Explore Feed
             </Text>
-            <Text style={[styles.statNumber, { color: colors.textPrimary }]}>
-              {acceptedCount}
+            <Text style={[styles.actionCardSub, { color: colors.textSecondary }]}>
+              Lend a helping hand
             </Text>
           </TouchableOpacity>
         </View>
@@ -331,13 +386,13 @@ export default function HomeScreen() {
         >
           <View style={styles.promoTextCol}>
             <Text style={[styles.promoBrand, { color: colors.secondary }]}>
-              Need<Text style={{ color: colors.primary }}>Mate</Text>
+              Need<Text style={{ color: colors.accent }}>Mate</Text>
             </Text>
             <Text style={[styles.promoTitle, { color: colors.textPrimary }]}>
               A helping hand is always near!
             </Text>
             <Text style={[styles.promoSubtitle, { color: colors.textSecondary }]}>
-              Post a help request and connect with people in your community.
+              Active updates: {activeUpdatesCount} • Stay connected in real time.
             </Text>
           </View>
           <View
@@ -348,7 +403,7 @@ export default function HomeScreen() {
           >
             <FontAwesome5
               name="hands-helping"
-              size={28}
+              size={26}
               color={colors.primary}
             />
           </View>
@@ -368,11 +423,136 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   headerContainer: {
-    paddingTop: 54,
+    paddingTop: 52,
     paddingHorizontal: 20,
-    paddingBottom: 56,
+    paddingBottom: 22,
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
+  },
+  headerStatsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 18,
+  },
+  headerStatShadow: {
+    flex: 1,
+    borderRadius: 18,
+    shadowColor: '#1B1336',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  headerStatCard: {
+    borderRadius: 18,
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  headerStatLabel: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  headerStatNumber: {
+    color: '#FFFFFF',
+    fontSize: 26,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  searchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 20,
+    marginTop: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderRadius: 16,
+    borderWidth: 1,
+    shadowColor: '#3B1D7A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  searchPlaceholder: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  promoHeroCard: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    borderRadius: 20,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#3B1D7A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  promoHeroTextCol: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  promoHeroTitle: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  promoHeroSubtitle: {
+    color: '#DDD6FE',
+    fontSize: 12,
+    marginTop: 4,
+    lineHeight: 17,
+  },
+  promoHeroCta: {
+    alignSelf: 'flex-start',
+    marginTop: 12,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  promoHeroCtaText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  promoHeroIconWrap: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  actionCardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  actionCardSub: {
+    fontSize: 11,
+    marginTop: 2,
+    textAlign: 'center',
   },
   headerTopRow: {
     flexDirection: 'row',

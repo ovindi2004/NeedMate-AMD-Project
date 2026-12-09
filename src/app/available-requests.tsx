@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
@@ -516,18 +517,18 @@ export default function AvailableRequestsScreen() {
         ]}
       >
         <View style={styles.brandRow}>
-          <View
-            style={[
-              styles.brandBadge,
-              { backgroundColor: colors.secondary },
-            ]}
+          <LinearGradient
+            colors={[colors.accentLight, colors.primary]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.brandBadge}
           >
             <FontAwesome5
               name="hands-helping"
-              size={16}
-              color={colors.primary}
+              size={15}
+              color="#FFFFFF"
             />
-          </View>
+          </LinearGradient>
           <Text style={styles.brandText}>
             <Text
               style={{
@@ -536,7 +537,7 @@ export default function AvailableRequestsScreen() {
             >
               Need
             </Text>
-            <Text style={{ color: colors.primary }}>Mate</Text>
+            <Text style={{ color: colors.accent }}>Mate</Text>
           </Text>
         </View>
 

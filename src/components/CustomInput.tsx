@@ -23,10 +23,13 @@ export function CustomInput({
   isPassword = false,
   leftIcon,
   style,
+  onFocus,
+  onBlur,
   ...props
 }: CustomInputProps) {
   const { colors } = useNeedMateTheme();
   const [hidden, setHidden] = useState(isPassword);
+  const [focused, setFocused] = useState(false);
 
   return (
     <View style={styles.wrapper}>
@@ -38,15 +41,16 @@ export function CustomInput({
           styles.inputRow,
           {
             backgroundColor: colors.surface,
-            borderColor: colors.border,
+            borderColor: focused ? colors.primary : colors.border,
           },
+          focused && { borderWidth: 1.5 },
         ]}
       >
         {leftIcon && (
           <Ionicons
             name={leftIcon}
             size={19}
-            color={colors.textSecondary}
+            color={focused ? colors.primary : colors.textSecondary}
             style={styles.leftIcon}
           />
         )}
@@ -54,6 +58,14 @@ export function CustomInput({
           {...props}
           secureTextEntry={isPassword ? hidden : props.secureTextEntry}
           placeholderTextColor={colors.textSecondary}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           style={[styles.input, { color: colors.textPrimary }, style]}
         />
         {isPassword && (

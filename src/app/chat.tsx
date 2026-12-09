@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  AppState,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -15,8 +17,9 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { ChatImageMessage } from '@/components/ChatImageMessage';
 import { useAuth } from '@/context/AuthContext';
@@ -26,13 +29,15 @@ import {
   ensureConversation,
   getRequestContact,
   isAuthorizedForRequestCommunication,
+  markConversationMessagesDelivered,
+  markConversationMessagesRead,
   sendChatMessage,
   sendImageMessage,
   subscribeToMessages,
   syncParticipantContact,
 } from '@/services/contactChatService';
 import { getRequestById } from '@/services/requestService';
-import type { ChatMessage } from '@/types/chat';
+import type { ChatMessage, MessageStatus } from '@/types/chat';
 import type { HelpRequest } from '@/types/request';
 import { showAlert, showConfirm } from '@/utils/alert';
 import {
@@ -57,6 +62,213 @@ const getInitials = (name?: string | null): string => {
   return clean.slice(0, 2).toUpperCase();
 };
 
+const createClientMessageId = (): string =>
+  `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+interface MessageStatusIndicatorProps {
+  status: MessageStatus;
+  metaColor: string;
+  failedColor: string;
+  onRetry?: () => void;
+}
+
+const MessageStatusIndicator = React.memo(function MessageStatusIndicator({
+  status,
+  metaColor,
+  failedColor,
+  onRetry,
+}: MessageStatusIndicatorProps) {
+  const anim = useRef(new Animated.Value(1)).current;
+  const prevStatusRef = useRef<MessageStatus>(status);
+
+  useEffect(() => {
+    if (prevStatusRef.current !== status) {
+      prevStatusRef.current = status;
+      anim.setValue(0.45);
+      Animated.timing(anim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [anim, status]);
+
+  const iconName: keyof typeof Ionicons.glyphMap =
+    status === 'sending'
+      ? 'time-outline'
+      : status === 'sent'
+        ? 'checkmark'
+        : status === 'failed'
+          ? 'alert-circle-outline'
+          : 'checkmark-done';
+
+  const label =
+    status === 'sending'
+      ? 'Sending'
+      : status === 'sent'
+        ? 'Sent'
+        : status === 'delivered'
+          ? 'Delivered'
+          : status === 'read'
+            ? 'Read'
+            : 'Failed • Retry';
+
+  const tintColor =
+    status === 'failed'
+      ? failedColor
+      : status === 'read'
+        ? '#E0F2FE'
+        : metaColor;
+
+  const content = (
+    <Animated.View
+      style={[
+        styles.statusWrap,
+        {
+          opacity: anim,
+          transform: [
+            {
+              scale: anim.interpolate({
+                inputRange: [0.45, 1],
+                outputRange: [0.9, 1],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      <Ionicons name={iconName} size={13} color={tintColor} />
+      <Text
+        style={[
+          styles.statusText,
+          { color: tintColor },
+          status === 'read' && styles.statusReadText,
+          status === 'failed' && styles.statusFailedText,
+        ]}
+      >
+        {label}
+      </Text>
+    </Animated.View>
+  );
+
+  if (status === 'failed' && onRetry) {
+    return (
+      <TouchableOpacity
+        onPress={onRetry}
+        activeOpacity={0.75}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityLabel="Retry sending failed message"
+      >
+        {content}
+      </TouchableOpacity>
+    );
+  }
+
+  return content;
+});
+
+interface ChatMessageItemProps {
+  item: ChatMessage;
+  isSent: boolean;
+  onRetry: (message: ChatMessage) => void;
+  colors: ReturnType<typeof useNeedMateTheme>['colors'];
+}
+
+const ChatMessageItem = React.memo(function ChatMessageItem({
+  item,
+  isSent,
+  onRetry,
+  colors,
+}: ChatMessageItemProps) {
+  const displayImageUri = item.imageUrl || item.localImageUri;
+  const resolvedStatus: MessageStatus = item.status || 'sent';
+
+  return (
+    <View
+      style={[
+        styles.messageRow,
+        isSent ? styles.sentRow : styles.receivedRow,
+      ]}
+    >
+      <View
+        style={[
+          styles.bubble,
+          isSent
+            ? [
+                styles.sentBubble,
+                { backgroundColor: colors.bubbleSent },
+                resolvedStatus === 'failed' && styles.failedBubble,
+              ]
+            : [
+                styles.receivedBubble,
+                {
+                  backgroundColor: colors.bubbleReceived,
+                  borderColor: colors.border,
+                },
+              ],
+        ]}
+      >
+        <Text
+          style={[
+            styles.senderName,
+            {
+              color: isSent ? colors.bubbleSentMeta : colors.primary,
+            },
+          ]}
+        >
+          {isSent ? 'You' : item.senderName}
+        </Text>
+
+        {Boolean(displayImageUri) && (
+          <ChatImageMessage uri={displayImageUri!} isSent={isSent} />
+        )}
+
+        {Boolean(item.text) && (
+          <Text
+            style={[
+              styles.messageText,
+              {
+                color: isSent
+                  ? colors.bubbleSentText
+                  : colors.bubbleReceivedText,
+              },
+              Boolean(displayImageUri) && styles.captionSpacing,
+            ]}
+          >
+            {item.text}
+          </Text>
+        )}
+
+        <View style={styles.metaRow}>
+          <Text
+            style={[
+              styles.timestamp,
+              {
+                color: isSent
+                  ? colors.bubbleSentMeta
+                  : colors.bubbleReceivedMeta,
+              },
+            ]}
+          >
+            {formatMessageTime(item.createdAt)}
+          </Text>
+
+          {isSent && (
+            <MessageStatusIndicator
+              status={resolvedStatus}
+              metaColor={colors.bubbleSentMeta}
+              failedColor="#FEE2E2"
+              onRetry={
+                resolvedStatus === 'failed' ? () => onRetry(item) : undefined
+              }
+            />
+          )}
+        </View>
+      </View>
+    </View>
+  );
+});
+
 export default function ChatScreen() {
   const { id, requestId: requestIdParam } = useLocalSearchParams<{
     id?: string;
@@ -68,9 +280,18 @@ export default function ChatScreen() {
   const rawId = id ?? requestIdParam;
   const requestId = Array.isArray(rawId) ? rawId[0] : rawId;
   const listRef = useRef<FlatList<ChatMessage> | null>(null);
+  const markedDeliveredIdsRef = useRef<Set<string>>(new Set());
+  const markedReadIdsRef = useRef<Set<string>>(new Set());
 
   const [request, setRequest] = useState<HelpRequest | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [serverMessages, setServerMessages] = useState<ChatMessage[]>([]);
+  const [optimisticMessages, setOptimisticMessages] = useState<ChatMessage[]>(
+    []
+  );
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [isAppActive, setIsAppActive] = useState(
+    AppState.currentState === 'active'
+  );
   const [messageText, setMessageText] = useState('');
   const [selectedImageUri, setSelectedImageUri] = useState<string | null>(null);
   const [pickingImage, setPickingImage] = useState(false);
@@ -78,6 +299,24 @@ export default function ChatScreen() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, [])
+  );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      setIsAppActive(nextState === 'active');
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (authLoading || !user) {
@@ -133,7 +372,24 @@ export default function ChatScreen() {
           requestId,
           (nextMessages) => {
             if (!isMounted) return;
-            setMessages(nextMessages);
+            setServerMessages(nextMessages);
+            const serverClientIds = new Set(
+              nextMessages
+                .map((m) => m.clientId)
+                .filter((cid): cid is string => Boolean(cid))
+            );
+            const serverDocIds = new Set(
+              nextMessages
+                .map((m) => m.id)
+                .filter((mid): mid is string => Boolean(mid))
+            );
+            setOptimisticMessages((prev) =>
+              prev.filter(
+                (opt) =>
+                  !(opt.clientId && serverClientIds.has(opt.clientId)) &&
+                  !(opt.id && serverDocIds.has(opt.id))
+              )
+            );
             setLoading(false);
           },
           (err: any) => {
@@ -170,6 +426,73 @@ export default function ChatScreen() {
       unsubscribe?.();
     };
   }, [authLoading, requestId, user]);
+
+  useEffect(() => {
+    if (!requestId || !user || serverMessages.length === 0) {
+      return;
+    }
+
+    if (isScreenFocused && isAppActive) {
+      const unread = serverMessages.filter(
+        (msg) =>
+          Boolean(msg.id) &&
+          msg.senderId !== user.uid &&
+          msg.status !== 'read' &&
+          !markedReadIdsRef.current.has(msg.id!)
+      );
+      if (unread.length > 0) {
+        for (const msg of unread) {
+          markedReadIdsRef.current.add(msg.id!);
+          markedDeliveredIdsRef.current.add(msg.id!);
+        }
+        void markConversationMessagesRead(requestId, user.uid, unread);
+      }
+    } else {
+      const undelivered = serverMessages.filter(
+        (msg) =>
+          Boolean(msg.id) &&
+          msg.senderId !== user.uid &&
+          (!msg.status || msg.status === 'sent') &&
+          !markedDeliveredIdsRef.current.has(msg.id!)
+      );
+      if (undelivered.length > 0) {
+        for (const msg of undelivered) {
+          markedDeliveredIdsRef.current.add(msg.id!);
+        }
+        void markConversationMessagesDelivered(
+          requestId,
+          user.uid,
+          undelivered
+        );
+      }
+    }
+  }, [isAppActive, isScreenFocused, requestId, serverMessages, user]);
+
+  const messages = useMemo(() => {
+    const seenKeys = new Set<string>();
+    const combined: ChatMessage[] = [];
+
+    for (const msg of serverMessages) {
+      const key = msg.id || msg.clientId;
+      if (key) {
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+      }
+      if (msg.clientId) {
+        seenKeys.add(msg.clientId);
+      }
+      combined.push(msg);
+    }
+
+    for (const opt of optimisticMessages) {
+      const key = opt.clientId || opt.id;
+      if (key && seenKeys.has(key)) continue;
+      if (key) seenKeys.add(key);
+      combined.push(opt);
+    }
+
+    return combined;
+  }, [optimisticMessages, serverMessages]);
 
   const scrollToEnd = useCallback(() => {
     if (messages.length > 0) {
@@ -432,42 +755,109 @@ export default function ChatScreen() {
     }
   };
 
+  const dispatchMessage = useCallback(
+    async (
+      clientId: string,
+      textToSend: string,
+      imageUriToSend: string | null
+    ) => {
+      if (!user || !requestId) return;
+      const senderName = user.displayName || user.email || 'NeedMate User';
+
+      try {
+        if (imageUriToSend) {
+          setSending(true);
+          await sendImageMessage(
+            requestId,
+            user.uid,
+            senderName,
+            imageUriToSend,
+            textToSend,
+            clientId
+          );
+        } else {
+          await sendChatMessage(
+            requestId,
+            user.uid,
+            senderName,
+            textToSend,
+            clientId
+          );
+        }
+      } catch (error: any) {
+        const reason = error?.message || 'Unable to send your message.';
+        setOptimisticMessages((prev) =>
+          prev.map((msg) =>
+            msg.clientId === clientId
+              ? { ...msg, status: 'failed', errorMessage: reason }
+              : msg
+          )
+        );
+        if (imageUriToSend) {
+          showAlert('Send Failed', reason);
+        }
+      } finally {
+        if (imageUriToSend) {
+          setSending(false);
+        }
+      }
+    },
+    [requestId, user]
+  );
+
+  const handleRetryMessage = useCallback(
+    (failedMessage: ChatMessage) => {
+      const clientId =
+        failedMessage.clientId || failedMessage.id || createClientMessageId();
+      setOptimisticMessages((prev) =>
+        prev.map((msg) =>
+          msg.clientId === clientId || msg.id === failedMessage.id
+            ? { ...msg, status: 'sending', errorMessage: undefined }
+            : msg
+        )
+      );
+      void dispatchMessage(
+        clientId,
+        failedMessage.text || '',
+        failedMessage.localImageUri || null
+      );
+    },
+    [dispatchMessage]
+  );
+
   const handleSend = async () => {
     const trimmed = messageText.trim();
-    if ((!trimmed && !selectedImageUri) || !user || !requestId || sending) {
+    if ((!trimmed && !selectedImageUri) || !user || !requestId) {
+      return;
+    }
+    if (selectedImageUri && sending) {
       return;
     }
 
     const imageToSend = selectedImageUri;
     const senderName = user.displayName || user.email || 'NeedMate User';
+    const clientId = createClientMessageId();
 
-    try {
-      setSending(true);
-      setMessageText('');
-      if (imageToSend) {
-        setSelectedImageUri(null);
-        await sendImageMessage(
-          requestId,
-          user.uid,
-          senderName,
-          imageToSend,
-          trimmed
-        );
-      } else {
-        await sendChatMessage(requestId, user.uid, senderName, trimmed);
-      }
-    } catch (error: any) {
-      setMessageText(trimmed);
-      if (imageToSend) {
-        setSelectedImageUri(imageToSend);
-      }
-      showAlert(
-        'Send Failed',
-        error?.message || 'Unable to send your message.'
-      );
-    } finally {
-      setSending(false);
+    const optimisticEntry: ChatMessage = {
+      id: clientId,
+      clientId,
+      conversationId: requestId,
+      senderId: user.uid,
+      senderName,
+      type: imageToSend ? 'image' : 'text',
+      text: trimmed,
+      localImageUri: imageToSend || undefined,
+      status: 'sending',
+      createdAt: new Date().toISOString(),
+    };
+
+    setMessageText('');
+    if (imageToSend) {
+      setSelectedImageUri(null);
     }
+    setOptimisticMessages((prev) => [...prev, optimisticEntry]);
+
+    void dispatchMessage(clientId, trimmed, imageToSend);
   };
 
   return (
@@ -479,12 +869,12 @@ export default function ChatScreen() {
         style={[styles.container, { backgroundColor: colors.background }]}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        {/* Navy Header */}
-        <View
-          style={[
-            styles.header,
-            { backgroundColor: colors.headerBackground },
-          ]}
+        {/* Purple Gradient Header */}
+        <LinearGradient
+          colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.header}
         >
           <TouchableOpacity
             style={styles.backTouch}
@@ -495,7 +885,7 @@ export default function ChatScreen() {
           </TouchableOpacity>
 
           <View
-            style={[styles.avatarCircle, { backgroundColor: colors.primary }]}
+            style={[styles.avatarCircle, { backgroundColor: colors.accent }]}
           >
             <Text style={styles.avatarText}>{getInitials(otherName)}</Text>
           </View>
@@ -540,7 +930,7 @@ export default function ChatScreen() {
               </TouchableOpacity>
             </View>
           )}
-        </View>
+        </LinearGradient>
 
         {authLoading || loading ? (
           <View style={styles.center}>
@@ -582,7 +972,7 @@ export default function ChatScreen() {
               ref={listRef}
               data={messages}
               keyExtractor={(item, index) =>
-                item.id || `${item.createdAt}-${index}`
+                item.id || item.clientId || `${item.createdAt}-${index}`
               }
               contentContainerStyle={[
                 styles.messagesContent,
@@ -620,84 +1010,14 @@ export default function ChatScreen() {
                   </Text>
                 </View>
               }
-              renderItem={({ item }) => {
-                const isSent = item.senderId === user?.uid;
-                return (
-                  <View
-                    style={[
-                      styles.messageRow,
-                      isSent ? styles.sentRow : styles.receivedRow,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.bubble,
-                        isSent
-                          ? [
-                              styles.sentBubble,
-                              { backgroundColor: colors.bubbleSent },
-                            ]
-                          : [
-                              styles.receivedBubble,
-                              {
-                                backgroundColor: colors.bubbleReceived,
-                                borderColor: colors.border,
-                              },
-                            ],
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.senderName,
-                          {
-                            color: isSent
-                              ? colors.bubbleSentMeta
-                              : colors.primary,
-                          },
-                        ]}
-                      >
-                        {isSent ? 'You' : item.senderName}
-                      </Text>
-
-                      {Boolean(item.imageUrl) && (
-                        <ChatImageMessage
-                          uri={item.imageUrl!}
-                          isSent={isSent}
-                        />
-                      )}
-
-                      {Boolean(item.text) && (
-                        <Text
-                          style={[
-                            styles.messageText,
-                            {
-                              color: isSent
-                                ? colors.bubbleSentText
-                                : colors.bubbleReceivedText,
-                            },
-                            Boolean(item.imageUrl) && styles.captionSpacing,
-                          ]}
-                        >
-                          {item.text}
-                        </Text>
-                      )}
-
-                      <Text
-                        style={[
-                          styles.timestamp,
-                          {
-                            color: isSent
-                              ? colors.bubbleSentMeta
-                              : colors.bubbleReceivedMeta,
-                          },
-                        ]}
-                      >
-                        {formatMessageTime(item.createdAt)}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              }}
+              renderItem={({ item }) => (
+                <ChatMessageItem
+                  item={item}
+                  isSent={item.senderId === user?.uid}
+                  onRetry={handleRetryMessage}
+                  colors={colors}
+                />
+              )}
             />
 
             {selectedImageUri && (
@@ -1102,5 +1422,30 @@ const styles = StyleSheet.create({
   retryButtonText: {
     color: '#FFFFFF',
     fontWeight: '700',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginTop: 5,
+  },
+  statusWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  statusText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  statusReadText: {
+    fontWeight: '700',
+  },
+  statusFailedText: {
+    fontWeight: '700',
+  },
+  failedBubble: {
+    opacity: 0.9,
   },
 });

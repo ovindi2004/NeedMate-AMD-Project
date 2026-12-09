@@ -85,17 +85,17 @@ function RequestCardComponent({
 
   const statusColor =
     item.status === 'OPEN'
-      ? colors.success
-      : item.status === 'ACCEPTED'
       ? colors.primary
-      : colors.textSecondary;
+      : item.status === 'ACCEPTED'
+      ? colors.accent
+      : colors.success;
 
   const statusSoftBg =
     item.status === 'OPEN'
-      ? colors.successSoft
-      : item.status === 'ACCEPTED'
       ? colors.primarySoft
-      : colors.secondarySoft;
+      : item.status === 'ACCEPTED'
+      ? colors.accentSoft
+      : colors.successSoft;
 
   return (
     <TouchableOpacity
@@ -106,7 +106,7 @@ function RequestCardComponent({
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          shadowColor: isDark ? '#000000' : '#092B4C',
+          shadowColor: isDark ? '#000000' : '#3B1D7A',
         },
       ]}
     >

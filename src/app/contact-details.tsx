@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import { useAuth } from '@/context/AuthContext';
@@ -197,15 +198,22 @@ export default function ContactDetailsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[styles.navyHeader, { backgroundColor: colors.headerBackground }]}
+      <LinearGradient
+        colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.navyHeader}
       >
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backButton}>← Back</Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, width: 70 }}
+        >
+          <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+          <Text style={styles.backButton}>Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Contact &amp; Details</Text>
-        <View style={{ width: 52 }} />
-      </View>
+        <View style={{ width: 70 }} />
+      </LinearGradient>
 
       {authLoading || loading ? (
         <View style={styles.center}>

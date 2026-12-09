@@ -235,8 +235,12 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Settings / Phone Quick Action */}
+        {/* Top Bar: My Profile + Settings */}
         <View style={styles.topHeader}>
+          <View style={styles.topHeaderSpacer} />
+          <Text style={[styles.topHeaderTitle, { color: colors.textPrimary }]}>
+            My Profile
+          </Text>
           <TouchableOpacity
             onPress={() => setEditingPhone((prev) => !prev)}
             style={styles.settingsBtn}
@@ -709,7 +713,16 @@ const styles = StyleSheet.create({
   topHeader: {
     paddingTop: 52,
     paddingHorizontal: 20,
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  topHeaderSpacer: {
+    width: 40,
+  },
+  topHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '800',
   },
   settingsBtn: {
     width: 40,

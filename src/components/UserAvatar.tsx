@@ -23,7 +23,7 @@ export function UserAvatar({
   name,
   photoUrl,
   size = 44,
-  backgroundColor = '#F5820B',
+  backgroundColor = '#5B21B6',
   textColor = '#FFFFFF',
   borderColor,
   borderWidth = 0,

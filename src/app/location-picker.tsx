@@ -419,7 +419,7 @@ export default function LocationPickerScreen() {
           {locating ? (
             <ActivityIndicator color={colors.primary} size="small" />
           ) : (
-            <Ionicons name="locate" size={22} color={colors.secondary} />
+            <Ionicons name="locate" size={22} color={colors.primary} />
           )}
         </TouchableOpacity>
       </View>

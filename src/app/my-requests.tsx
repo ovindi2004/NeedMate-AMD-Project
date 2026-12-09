@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { FontAwesome5, Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
@@ -131,24 +132,31 @@ export default function MyRequestsScreen() {
   };
 
   const getStatusColor = (status: string) => {
-    if (status === 'ACCEPTED') return colors.warning;
-    if (status === 'COMPLETED') return colors.primary;
-    return colors.success;
+    if (status === 'ACCEPTED') return colors.accent;
+    if (status === 'COMPLETED') return colors.success;
+    return colors.primary;
   };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View
-        style={[styles.navyHeader, { backgroundColor: colors.headerBackground }]}
+      <LinearGradient
+        colors={[colors.headerGradientStart, colors.headerGradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.navyHeader}
       >
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backButton}>← Back</Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+        >
+          <Ionicons name="arrow-back" size={20} color="#FFFFFF" />
+          <Text style={styles.backButton}>Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>My Requests</Text>
         <TouchableOpacity onPress={() => router.push('/accepted-requests')}>
           <Text style={styles.headerLink}>Accepted</Text>
         </TouchableOpacity>
-      </View>
+      </LinearGradient>
 
       {authLoading || loading ? (
         <View style={styles.center}>

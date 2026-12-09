@@ -6,13 +6,14 @@ import {
   TouchableOpacity,
   type ViewStyle,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import { useNeedMateTheme } from '@/hooks/use-theme';
 
 interface CustomButtonProps {
   title: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'success';
+  variant?: 'primary' | 'accent' | 'secondary' | 'outline' | 'danger' | 'success';
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
@@ -28,10 +29,42 @@ export function CustomButton({
 }: CustomButtonProps) {
   const { colors } = useNeedMateTheme();
 
+  if (variant === 'primary' || variant === 'accent') {
+    const gradientColors: [string, string] =
+      variant === 'accent'
+        ? [colors.accentLight, colors.accent]
+        : [colors.primaryLight, colors.primaryDark];
+
+    return (
+      <TouchableOpacity
+        onPress={onPress}
+        disabled={disabled || loading}
+        activeOpacity={0.88}
+        style={[
+          styles.gradientShadow,
+          { shadowColor: variant === 'accent' ? colors.accent : colors.primary },
+          (disabled || loading) && styles.disabled,
+          style,
+        ]}
+      >
+        <LinearGradient
+          colors={gradientColors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.button}
+        >
+          {loading ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Text style={[styles.text, { color: '#FFFFFF' }]}>{title}</Text>
+          )}
+        </LinearGradient>
+      </TouchableOpacity>
+    );
+  }
+
   const backgroundColor =
-    variant === 'primary'
-      ? colors.primary
-      : variant === 'secondary'
+    variant === 'secondary'
       ? colors.secondary
       : variant === 'success'
       ? colors.success
@@ -48,7 +81,7 @@ export function CustomButton({
 
   const borderStyle =
     variant === 'outline'
-      ? { borderWidth: 2, borderColor: colors.primary }
+      ? { borderWidth: 1.5, borderColor: colors.primary }
       : undefined;
 
   return (
@@ -74,10 +107,17 @@ export function CustomButton({
 }
 
 const styles = StyleSheet.create({
+  gradientShadow: {
+    borderRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.24,
+    shadowRadius: 12,
+    elevation: 4,
+  },
   button: {
     paddingVertical: 15,
     paddingHorizontal: 18,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

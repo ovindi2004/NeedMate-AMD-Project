@@ -26,13 +26,21 @@ export interface Conversation {
 
 export type ChatMessageType = 'text' | 'image';
 
+export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
+
 export interface ChatMessage {
   id?: string;
+  clientId?: string;
   conversationId: string;
   senderId: string;
   senderName: string;
   type?: ChatMessageType;
   text: string;
   imageUrl?: string;
+  localImageUri?: string;
+  status?: MessageStatus;
+  deliveredAt?: string;
+  readAt?: string;
+  errorMessage?: string;
   createdAt: string;
 }
