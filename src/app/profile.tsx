@@ -17,6 +17,7 @@ import { Redirect, router, useFocusEffect } from 'expo-router';
 import { BottomNavBar } from '@/components/BottomNavBar';
 import { CustomButton } from '@/components/CustomButton';
 import { CustomInput } from '@/components/CustomInput';
+import { TabSwipeContainer } from '@/components/TabSwipeContainer';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useNeedMateTheme } from '@/hooks/use-theme';
@@ -230,11 +231,12 @@ export default function ProfileScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <TabSwipeContainer activeTab="profile">
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Top Bar: My Profile + Settings */}
         <View style={styles.topHeader}>
           <View style={styles.topHeaderSpacer} />
@@ -696,7 +698,8 @@ export default function ProfileScreen() {
             style={styles.logoutBtn}
           />
         </View>
-      </ScrollView>
+        </ScrollView>
+      </TabSwipeContainer>
 
       <BottomNavBar activeTab="profile" />
     </View>

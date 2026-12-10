@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { CustomButton } from '@/components/CustomButton';
+import { DatePickerField } from '@/components/DatePickerField';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
 import { useNeedMateTheme } from '@/hooks/use-theme';
@@ -413,22 +414,11 @@ export default function CreateRequestScreen() {
           </View>
         )}
 
-        <Text style={[styles.label, { color: colors.textPrimary }]}>
-          Date Needed
-        </Text>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            },
-          ]}
-          placeholder="YYYY-MM-DD (e.g. 2026-12-10)"
-          placeholderTextColor={colors.textSecondary}
+        <DatePickerField
+          label="Date Needed"
           value={neededDate}
-          onChangeText={setNeededDate}
+          onChange={setNeededDate}
+          disabled={loading}
         />
 
         {error && (

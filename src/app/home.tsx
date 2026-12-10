@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
+import { TabSwipeContainer } from '@/components/TabSwipeContainer';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationContext';
@@ -113,11 +114,12 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <TabSwipeContainer activeTab="home">
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
         {/* Purple Gradient Header */}
         <LinearGradient
           colors={[colors.headerGradientStart, colors.headerGradientEnd]}
@@ -408,7 +410,8 @@ export default function HomeScreen() {
             />
           </View>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </TabSwipeContainer>
 
       <BottomNavBar activeTab="home" />
     </View>

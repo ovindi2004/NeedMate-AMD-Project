@@ -17,6 +17,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
 import { RequestCard } from '@/components/RequestCard';
+import { TabSwipeContainer } from '@/components/TabSwipeContainer';
 import { UserAvatar } from '@/components/UserAvatar';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
@@ -506,7 +507,8 @@ export default function AvailableRequestsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Social App Header */}
+      <TabSwipeContainer activeTab="explore">
+        {/* Social App Header */}
       <View
         style={[
           styles.headerBar,
@@ -689,6 +691,7 @@ export default function AvailableRequestsScreen() {
           removeClippedSubviews={Platform.OS === 'android'}
         />
       )}
+      </TabSwipeContainer>
 
       <BottomNavBar activeTab="explore" />
     </View>

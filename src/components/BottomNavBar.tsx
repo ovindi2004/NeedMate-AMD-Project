@@ -73,7 +73,7 @@ export function BottomNavBar({ activeTab }: BottomNavBarProps) {
         style={styles.tabItem}
         onPress={() => {
           if (!isActive) {
-            router.push(tab.route);
+            router.replace(tab.route);
           }
         }}
         activeOpacity={0.8}

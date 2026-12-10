@@ -13,6 +13,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 
 import { BottomNavBar } from '@/components/BottomNavBar';
+import { TabSwipeContainer } from '@/components/TabSwipeContainer';
 import { useAuth } from '@/context/AuthContext';
 import { useNeedMateTheme } from '@/hooks/use-theme';
 import {
@@ -139,7 +140,8 @@ export default function MyRequestsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <LinearGradient
+      <TabSwipeContainer activeTab="requests">
+        <LinearGradient
         colors={[colors.headerGradientStart, colors.headerGradientEnd]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -519,6 +521,7 @@ export default function MyRequestsScreen() {
           )}
         </ScrollView>
       )}
+      </TabSwipeContainer>
 
       <BottomNavBar activeTab="requests" />
     </View>

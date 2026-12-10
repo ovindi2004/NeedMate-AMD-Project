@@ -19,17 +19,17 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
           <Stack.Screen name="login" />
           <Stack.Screen name="register" />
-          <Stack.Screen name="home" />
+          <Stack.Screen name="home" options={{ animation: 'none' }} />
           <Stack.Screen name="create-request" />
-          <Stack.Screen name="available-requests" />
-          <Stack.Screen name="my-requests" />
+          <Stack.Screen name="available-requests" options={{ animation: 'none' }} />
+          <Stack.Screen name="my-requests" options={{ animation: 'none' }} />
           <Stack.Screen name="edit-request" />
           <Stack.Screen name="accepted-requests" />
           <Stack.Screen name="location-picker" />
           <Stack.Screen name="contact-details" />
           <Stack.Screen name="chat" />
           <Stack.Screen name="notifications" />
-          <Stack.Screen name="profile" />
+          <Stack.Screen name="profile" options={{ animation: 'none' }} />
         </Stack>
       </NotificationProvider>
     </AuthProvider>

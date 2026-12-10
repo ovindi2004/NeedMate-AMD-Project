@@ -19,6 +19,10 @@ import {
 } from 'expo-router';
 
 import { CustomButton } from '@/components/CustomButton';
+import {
+  DatePickerField,
+  normalizeToDDMMYYYY,
+} from '@/components/DatePickerField';
 import { Loading } from '@/components/Loading';
 import { REQUEST_CATEGORIES } from '@/constants/categories';
 import { useAuth } from '@/context/AuthContext';
@@ -100,7 +104,7 @@ export default function EditRequestScreen() {
         setLongitude(
           typeof request.longitude === 'number' ? request.longitude : null
         );
-        setNeededDate(request.neededDate);
+        setNeededDate(normalizeToDDMMYYYY(request.neededDate));
       } catch (error: any) {
         showAlert(
           'Error',
@@ -326,22 +330,11 @@ export default function EditRequestScreen() {
           </View>
         )}
 
-        <Text style={[styles.label, { color: colors.textPrimary }]}>
-          Date Needed
-        </Text>
-        <TextInput
-          style={[
-            styles.input,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              color: colors.textPrimary,
-            },
-          ]}
-          placeholder="YYYY-MM-DD (e.g. 2026-12-10)"
-          placeholderTextColor={colors.textSecondary}
+        <DatePickerField
+          label="Date Needed"
           value={neededDate}
-          onChangeText={setNeededDate}
+          onChange={setNeededDate}
+          disabled={saving}
         />
 
         <CustomButton

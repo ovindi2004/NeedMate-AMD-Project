@@ -48,7 +48,8 @@
           "cameraPermission": "Allow NeedMate to access your camera so you can take and share photos in chat.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,
